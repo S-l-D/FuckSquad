@@ -52,6 +52,27 @@ impl SolutionDao {
         conn.query(&query, &[&projects, &RStatus::Active])
             .map(Solution::from_vec_row)
     }
+
+    pub fn set_output_path(
+        mut conn: Connection,
+        id: Uuid,
+        path: &str,
+    ) -> Result<(), postgres::Error> {
+        let query = format!(
+            "UPDATE {} SET output_path = $1, updt = $2, ver = ver + 1 WHERE uuid = $3 AND rstatus = $4 RETURNING uuid",
+            Solution::get_table_name()
+        );
+        conn.query_one(
+            &query,
+            &[
+                &path,
+                &chrono::Utc::now().naive_utc(),
+                &id,
+                &RStatus::Active,
+            ],
+        )?;
+        Ok(())
+    }
 }
 
 impl DaoTrait<Solution> for SolutionDao {}

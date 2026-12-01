@@ -82,7 +82,7 @@ function build {
     echo -e "${LGREEN}$(date +"%Y-%m-%d %T") cargo build --release ${moduleId}${NC}"
     cargo build --release
     echo -e "${LGREEN}$(date +"%Y-%m-%d %T") building image ${imageId}${NC}"
-    docker build -t $imageId .
+    docker build --build-context tetric_release=../Release -t "$imageId" .
 }
 
 function clear {

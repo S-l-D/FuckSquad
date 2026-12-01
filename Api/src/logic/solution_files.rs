@@ -1,6 +1,9 @@
 use common::model::status_message::StatusMessage;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
 use tetrislib::dto::model::Layout;
 use uuid::Uuid;
 
@@ -66,6 +69,75 @@ impl SolutionFiles {
             let _ = fs::remove_file(temporary);
         }
         write.map_err(storage_error)
+    }
+
+    pub fn process(&self, id: Uuid) -> Result<Layout, StatusMessage> {
+        let binary = std::env::var_os("TETRIC_BIN")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/usr/local/bin/TetrIC"));
+        self.process_with_binary(id, &binary)
+    }
+
+    fn process_with_binary(&self, id: Uuid, binary: &Path) -> Result<Layout, StatusMessage> {
+        let temporary = self
+            .directory(id)
+            .join(format!(".result-{}.tmp", Uuid::new_v4()));
+        let result = (|| {
+            let mut child = Command::new(binary)
+                .arg(self.source(id))
+                .arg(&temporary)
+                .spawn()
+                .map_err(|error| {
+                    eprintln!("Cannot start TetrIC: {error}");
+                    StatusMessage::make_internal_server_error_message(
+                        "Input saved, but TetrIC could not start",
+                    )
+                })?;
+            let started = Instant::now();
+            let status = loop {
+                match child.try_wait() {
+                    Ok(Some(status)) => break status,
+                    Ok(None) if started.elapsed() < Duration::from_secs(600) => {
+                        thread::sleep(Duration::from_millis(100));
+                    }
+                    Ok(None) => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err(StatusMessage::make_internal_server_error_message(
+                            "Input saved, but TetrIC timed out",
+                        ));
+                    }
+                    Err(error) => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        eprintln!("Cannot wait for TetrIC: {error}");
+                        return Err(StatusMessage::make_internal_server_error_message(
+                            "Input saved, but TetrIC failed",
+                        ));
+                    }
+                }
+            };
+            if !status.success() {
+                eprintln!("TetrIC exited with {status} for solution {id}");
+                return Err(StatusMessage::make_bad_request_message(
+                    "Input saved, but TetrIC could not process this layout",
+                ));
+            }
+            // Validate the processor output before making it visible to the API and GUI.
+            let bytes = fs::read(&temporary).map_err(storage_error)?;
+            let layout = serde_json::from_slice::<Layout>(&bytes).map_err(|error| {
+                eprintln!("TetrIC produced invalid Layout for solution {id}: {error}");
+                StatusMessage::make_internal_server_error_message(
+                    "TetrIC produced an invalid layout",
+                )
+            })?;
+            fs::rename(&temporary, self.result(id)).map_err(storage_error)?;
+            Ok(layout)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(temporary);
+        }
+        result
     }
 
     pub fn read(&self, id: Uuid, output: bool) -> Result<Layout, StatusMessage> {
@@ -139,6 +211,44 @@ mod tests {
         replacement.cells.clear();
         files.save_source(id, &replacement).unwrap();
         assert_eq!(files.read(id, false).unwrap(), replacement);
+        assert!(!files.result(id).exists());
+        assert_eq!(fs::read_dir(files.directory(id)).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    fn runs_tetric_and_publishes_a_readable_result() {
+        let binary = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("Release/TetrIC");
+        let root = std::env::temp_dir().join(format!("tetris-process-{}", Uuid::new_v4()));
+        let files = SolutionFiles { root: root.clone() };
+        let id = Uuid::new_v4();
+        files.create(id).unwrap();
+        let mut input =
+            SolutionFiles::parse_source(include_bytes!("../../../GUI/examples/layout.json"))
+                .unwrap();
+        input.cells[0].x = None;
+        input.cells[0].y = None;
+        let unplaced_id = input.cells[0].id.clone();
+        files.save_source(id, &input).unwrap();
+        let output = files.process_with_binary(id, &binary).unwrap();
+        assert_eq!(files.read(id, true).unwrap(), output);
+        assert!(
+            output
+                .cells
+                .iter()
+                .find(|cell| cell.id == unplaced_id)
+                .unwrap()
+                .is_placed()
+        );
+        assert_eq!(fs::read_dir(files.directory(id)).unwrap().count(), 2);
+        let mut rejected = input;
+        rejected.cells.clear();
+        files.save_source(id, &rejected).unwrap();
+        assert!(files.process_with_binary(id, &binary).is_err());
         assert!(!files.result(id).exists());
         assert_eq!(fs::read_dir(files.directory(id)).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();

@@ -5,10 +5,28 @@ use actix_web::web;
 use common::config::app_data::AppData;
 use common::dao::DaoTrait;
 use common::model::status_message::StatusMessage;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tetrislib::dto::model::Layout;
 use uuid::Uuid;
 
 pub struct SolutionLogic {}
+
+static UPLOAD_LOCKS: OnceLock<Mutex<HashMap<Uuid, Weak<Mutex<()>>>>> = OnceLock::new();
+
+fn upload_lock(id: Uuid) -> Arc<Mutex<()>> {
+    let locks = UPLOAD_LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut locks = locks
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    locks.retain(|_, lock| lock.strong_count() > 0);
+    if let Some(lock) = locks.get(&id).and_then(Weak::upgrade) {
+        return lock;
+    }
+    let lock = Arc::new(Mutex::new(()));
+    locks.insert(id, Arc::downgrade(&lock));
+    lock
+}
 
 impl SolutionLogic {
     pub fn create(
@@ -74,6 +92,9 @@ impl SolutionLogic {
         bytes: &[u8],
     ) -> Result<Layout, StatusMessage> {
         let layout = SolutionFiles::parse_source(bytes)?;
+        // Keep uploads for the same solution from publishing an older result last.
+        let lock = upload_lock(id);
+        let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         Self::find(app_data.clone(), id)?;
         let files = SolutionFiles::default();
         files.save_source(id, &layout)?;
@@ -81,6 +102,13 @@ impl SolutionLogic {
             .map_err(|error| {
                 eprintln!("{error}");
                 StatusMessage::make_internal_server_error_message("Cannot update solution source")
+            })?;
+        files.process(id)?;
+        SolutionDao::set_output_path(app_data.conn(), id, &files.result(id).to_string_lossy())
+            .map_err(|error| {
+                eprintln!("Cannot update solution output: {error}");
+                let _ = std::fs::remove_file(files.result(id));
+                StatusMessage::make_internal_server_error_message("Cannot update solution output")
             })?;
         Ok(layout)
     }
