@@ -91,6 +91,7 @@ impl SolutionLogic {
         id: Uuid,
         bytes: &[u8],
     ) -> Result<Layout, StatusMessage> {
+        println!("Upload source");
         let layout = SolutionFiles::parse_source(bytes)?;
         // Keep uploads for the same solution from publishing an older result last.
         let lock = upload_lock(id);
