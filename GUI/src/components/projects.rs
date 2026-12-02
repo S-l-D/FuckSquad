@@ -9,7 +9,6 @@ use tetrislib::store;
 pub struct LayoutSelection {
     pub solution: String,
     pub name: String,
-    pub output: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -72,7 +71,7 @@ pub fn ProjectsPanel(
             button { class: "primary-button add-project",
                 onclick: move |_| editor.set(Some(Editor::AddProject)), "+ Add project"
             }
-            p { class: "muted layout-hint", "Each solution has one input layout and one processed output." }
+            p { class: "muted layout-hint", "Upload an input layout to generate a processed output." }
             match state {
                 None => rsx! { p { class: "muted", role: "status", "Loading projects…" } },
                 Some(Err(message)) => rsx! {
@@ -148,33 +147,19 @@ pub fn ProjectsPanel(
                                                         }, "Delete"
                                                     }
                                                 }
+                                                button { class: "text-button",
+                                                    onclick: {
+                                                        let action = Editor::AddInput { solution: solution.id.to_string(), solution_name: solution.name.clone() };
+                                                        move |_| editor.set(Some(action.clone()))
+                                                    }, if solution.input_path.is_empty() { "+ Upload input" } else { "Replace input" }
+                                                }
                                                 ul { class: "layout-tree",
-                                                    li {
-                                                        button { class: "layout-entry",
-                                                            disabled: solution.input_path.is_empty(),
-                                                            aria_pressed: selected.as_ref().is_some_and(|s| s.solution == solution.id.to_string() && !s.output),
-                                                            onclick: {
-                                                                let selection = LayoutSelection { solution: solution.id.to_string(), name: solution.name.clone(), output: false };
-                                                                move |_| onselect.call(selection.clone())
-                                                            },
-                                                            span { "↳ Input" }
-                                                            if solution.input_path.is_empty() { span { class: "muted", "Not uploaded" } }
-                                                        }
-                                                        if solution.input_path.is_empty() {
-                                                            button { class: "text-button",
-                                                                onclick: {
-                                                                    let action = Editor::AddInput { solution: solution.id.to_string(), solution_name: solution.name.clone() };
-                                                                    move |_| editor.set(Some(action.clone()))
-                                                                }, "+ Add input"
-                                                            }
-                                                        }
-                                                    }
                                                     if solution.output_path.is_some() {
                                                         li {
                                                             button { class: "layout-entry",
-                                                                aria_pressed: selected.as_ref().is_some_and(|s| s.solution == solution.id.to_string() && s.output),
+                                                                aria_pressed: selected.as_ref().is_some_and(|s| s.solution == solution.id.to_string()),
                                                                 onclick: {
-                                                                    let selection = LayoutSelection { solution: solution.id.to_string(), name: solution.name.clone(), output: true };
+                                                                    let selection = LayoutSelection { solution: solution.id.to_string(), name: solution.name.clone() };
                                                                     move |_| onselect.call(selection.clone())
                                                                 }, "↳ Output"
                                                             }
@@ -257,7 +242,7 @@ fn ProjectEditor(
         Editor::AddProject => "Add project",
         Editor::EditProject { .. } => "Edit project",
         Editor::AddSolution { .. } => "Add solution",
-        Editor::AddInput { .. } => "Add input layout",
+        Editor::AddInput { .. } => "Upload input layout",
         Editor::EditSolution { .. } => "Edit solution",
     };
     let project_name = match &action {
@@ -342,12 +327,12 @@ fn ProjectEditor(
                                 };
                                 match id {
                                     Ok(id) => store::upload_solution_source(&id, bytes).await
-                                        .map(|_| Some(LayoutSelection { solution: id, name, output: false })),
+                                        .map(|_| Some(LayoutSelection { solution: id, name })),
                                     Err(error) => Err(error),
                                 }
                             },
                             Editor::AddInput { solution, solution_name } => store::upload_solution_source(&solution, bytes).await
-                                .map(|_| Some(LayoutSelection { solution, name: solution_name, output: false })),
+                                .map(|_| Some(LayoutSelection { solution, name: solution_name })),
                             Editor::EditSolution { id, project, .. } => match (id.parse(), project.parse()) {
                                 (Ok(uuid), Ok(project)) => store::update_solution(SolutionRequest {
                                     id: Some(uuid), project, name: name.clone(), version,

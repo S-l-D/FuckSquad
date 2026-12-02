@@ -18,7 +18,7 @@ fn App() -> Element {
     let mut layout_resource = use_resource(move || async move {
         match selection() {
             Some(selected) => {
-                tetrislib::store::solution_layout(&selected.solution, selected.output)
+                tetrislib::store::solution_layout(&selected.solution, true)
                     .await
                     .map(|layout| Some(ViewLayout::new(layout)))
             }
@@ -58,14 +58,14 @@ fn App() -> Element {
                     if let Some(selected) = active.as_ref() {
                         div { class: "layout-heading",
                             strong { "{selected.name}" }
-                            span { if selected.output { "Output layout" } else { "Input layout" } }
+                            span { "Output layout" }
                         }
                     }
                     if active.is_none() {
                         div { class: "notice empty-viewer",
                             h2 { "Choose a layout" }
-                            p { "Select Input or Output under a solution to view it here." }
-                            p { class: "muted", "Each solution contains one input layout and, after processing, one output layout." }
+                            p { "Select Output under a solution to view its processed layout." }
+                            p { class: "muted", "Upload an input layout when creating a solution to generate its output." }
                         }
                     } else {
                     match state {
