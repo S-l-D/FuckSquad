@@ -28,7 +28,8 @@ add_compile_options(
 )
 
 # Флаги векторизации (использование векторных регистров SIMD / AVX2 / FMA)
-set(VECTOR_FLAGS "-O3 -march=native -mavx2 -mfma -fvectorize -fslp-vectorize")
+#set(VECTOR_FLAGS "-O3 -march=native -mavx2 -mfma -fvectorize -fslp-vectorize")
+set(VECTOR_FLAGS "-O3 -march=ivybridge -mavx -fvectorize -fslp-vectorize")
 
 # Режим Debug: с отладочными символами (-g), оптимизацией -O3 и векторными регистрами (по твоему ТЗ)
 set(CMAKE_CXX_FLAGS_DEBUG "-g ${VECTOR_FLAGS} -DDEBUG")
