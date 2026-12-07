@@ -56,11 +56,12 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
         "Parser error: Root JSON must be a non-empty object.");
   }
 
-  // 1. Чтение секции "design"
+  /// Чтение секции "design"
   if (!j.contains("design") || !j["design"].is_object()) {
     throw std::runtime_error(
         "Parser error: Missing or invalid 'design' section.");
   }
+  /// Зачитываем конфигурацию для работы
   const auto &j_design = j["design"];
   db.design.chip_width = j_design.at("chip_width").get<int32_t>();
   db.design.chip_height = j_design.at("chip_height").get<int32_t>();
@@ -80,7 +81,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
                              "grid_size must be > 0.");
   }
 
-  // 2. Чтение секции "rows"
+  /// Чтение секции "rows"
   if (j.contains("rows") && j["rows"].is_array()) {
     db.rows.reserve(j["rows"].size());
     for (const auto &j_row : j["rows"]) {
@@ -98,7 +99,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
   // cells первыми, чтобы их численные ID всегда были меньше ID перемещаемых
   // стандартных ячеек.
 
-  // 3. Чтение секции "blockages" (IP-блоки / препятствия)
+  /// Чтение секции "blockages" (IP-блоки / препятствия). Считываем первее cells
   if (j.contains("blockages") && j["blockages"].is_array()) {
     const int16_t blk_dict_id = db.registerCellType("BLOCKAGE");
     for (const auto &j_blk : j["blockages"]) {
@@ -130,7 +131,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
     }
   }
 
-  // 4. Чтение секции "pad_locations" (внешние контакты / IO-пады)
+  /// Чтение секции "pad_locations" (внешние контакты / IO-пады)
   if (j.contains("pad_locations") && j["pad_locations"].is_array()) {
     const int16_t pad_dict_id = db.registerCellType("IO_PAD");
     for (const auto &j_pad : j["pad_locations"]) {
@@ -155,11 +156,10 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
     }
   }
 
-  // Запоминаем индекс первой стандартной ячейки (все элементы до него —
-  // фиксированные)
+  /// Запоминаем индекс первой стандартной ячейки (все элементы до него — фиксированные)
   const size_t first_std_cell_idx = db.cells.size();
 
-  // 5. Чтение секции "cells" (стандартные перемещаемые ячейки)
+  /// Чтение секции "cells" (стандартные перемещаемые ячейки)
   if (!j.contains("cells") || !j["cells"].is_array() || j["cells"].empty()) {
     throw std::runtime_error("Parser error: Missing or empty 'cells' array.");
   }
@@ -191,7 +191,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
     db.addCell(id_str, std::move(cell));
   }
 
-  // 6. Чтение параметров алгоритма "tetris_params" (выполняется ДО сортировки)
+  /// Чтение параметров алгоритма "tetris_params" (выполняется ДО сортировки)
   if (j.contains("tetris_params") && j["tetris_params"].is_object()) {
     const auto &j_tp = j["tetris_params"];
     const std::string strat_str =
@@ -251,8 +251,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
       order[i] = i;
     }
 
-    // Сортируем только перемещаемые ячейки (фиксированные остаются в начале
-    // массива)
+    /// Сортируем только перемещаемые ячейки (фиксированные остаются в начале массива)
     auto sort_begin =
         order.begin() + static_cast<ptrdiff_t>(first_std_cell_idx);
     auto sort_end = order.end();
@@ -295,12 +294,12 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
     db.id_to_name = std::move(sorted_names);
   }
 
-  // 7. Чтение секции "nets" с сохранением индекса сети (number_net)
+  /// Чтение секции "nets" с сохранением индекса сети (number_net)
   int32_t current_net_id = 0; // Начинаем нумерацию сетей
   if (j.contains("nets") && j["nets"].is_array()) {
     const size_t total_cells = db.cells.size();
     
-    // Вектор списков смежности. Каждый список хранит NeighborLink
+    /// Вектор списков смежности. Каждый список хранит NeighborLink
     std::vector<std::vector<NeighborLink>> temp_adj(total_cells);
 
    
@@ -317,7 +316,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
                                  "' must be an array.");
       }
 
-      // Собираем все индексы ячеек (и падов), подключенных к текущей цепи
+      /// Собираем все индексы ячеек (и падов), подключенных к текущей цепи
       std::vector<int32_t> net_cids;
       net_cids.reserve(j_net_cells.size());
       for (const auto &cell_name_val : j_net_cells) {
@@ -331,7 +330,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
         net_cids.push_back(cid);
       }
 
-      // Очистка от случайных повторений одного и того же пина внутри одной цепи
+      /// Очистка от случайных повторений одного и того же пина внутри одной цепи
       std::sort(net_cids.begin(), net_cids.end());
       net_cids.erase(std::unique(net_cids.begin(), net_cids.end()), net_cids.end());
 
@@ -388,8 +387,7 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
       }
     }
   }
-  // 8. Инициализация свободных интервалов в строках и вырезание IP-блоков
-  // (blockages)
+  /// Инициализация свободных интервалов в строках и вырезание IP-блоков
   db.initRowsAndBlockages();
 }
 
@@ -453,7 +451,7 @@ void Parser::writeStream(std::ostream &output_stream, const DataBase &db) {
       j_pads.push_back({{"id", cid}, {"x", c.x}, {"y", c.y}});
     }
   }
-  // 1. Вспомогательная структура для сборки гиперсетей из списков смежности
+  /// Вспомогательная структура для сборки гиперсетей из списков смежности
   struct NetExportData {
     int32_t weight{0};
     std::vector<size_t> cell_ids;
@@ -475,7 +473,7 @@ void Parser::writeStream(std::ostream &output_stream, const DataBase &db) {
     }
   }
 
-  // 2. Формирование JSON-массива j_nets
+  /// Формирование JSON-массива j_nets
   nlohmann::json j_nets = nlohmann::json::array(); // Замени тип, если j_nets уже объявлен выше
 
   for (auto &[net_num, net_data] : nets_map) {

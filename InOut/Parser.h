@@ -17,19 +17,19 @@ namespace tetris {
 class Parser {
 public:
   /**
-   * @brief Считывает JSON-файл, заполняет плоский вектор cells, словари имён и
-   * типов
+   * @brief Считывает JSON-файл, вызывает parseStream
+   * @param Путь к файлу
+   * @param Ссылка обьект на базу данных
    */
   static void parseFile(const std::string &filepath, DataBase &db);
 
   /**
-   * @brief Считывает JSON из входного потока.
+   * @brief Считывает записи JSON из входного потока. Процедура заполнения бд
    */
   static void parseStream(std::istream &input_stream, DataBase &db);
 
   /**
-   * @brief Записывает выходной JSON-файл с координатами размещения ячеек (без
-   * секции nets).
+   * @brief Записывает выходной JSON-файл с координатами размещения ячеек (без секции nets).
    */
   static void writeFile(const std::string &filepath, const DataBase &db);
 

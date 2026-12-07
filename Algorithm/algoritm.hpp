@@ -8,6 +8,16 @@
 
 namespace tetris {
 
+/**
+ * @brief Вычисление метрики HPWL BBox
+ * HPWL - Half-Perimeter Wirelength - Быстрая метрика для оценки длины соединений (цепи/net) между элементами  на этапе размещения
+ * Функция проверяет не обрабатывали ли пришедший Cell в другом вызове.
+ * Обходим все Cell в текущем net и считаем HPWL
+ * @param cell Ссылка еа ячейку для которой рассчитываем
+ * @param pos_x Координата x
+ * @param pos_y Координата y
+ * @param design Дизайн в бд для поиска по нету
+ */
 inline int64_t CalculateHPWL(const Cell &cell, int32_t pos_x, int32_t pos_y, const DataBase &design) {
   int64_t total_hpwl = 0;
 
@@ -79,6 +89,13 @@ inline int64_t CalculateHPWL(const Cell &cell, int32_t pos_x, int32_t pos_y, con
   return total_hpwl;
 }
 
+/**
+ * @brief Размещение по алгоритму Тетрис
+ * Алгоритм Тетрис - размещение cell в левом нижнем углу
+ * @param cell Ячейка которую размещаем
+ * @param rows Вектор строк в дизайне
+ * @param site_width Минимальный шаг по горизонтали для размещения
+ */
 inline bool placeFallbackBottomLeft(Cell &cell, std::vector<RowDef> &rows,
                                     int32_t site_width) {
   for (size_t r = 0; r < rows.size(); ++r) {
@@ -105,15 +122,20 @@ inline bool placeFallbackBottomLeft(Cell &cell, std::vector<RowDef> &rows,
   return false;
 }
 
+/**
+ * @brief Основная функция размещения
+ * Жадный алгоритм размещающий все ячейки из БД
+ * @param design Экземпляр Базы Данных содержащий cells
+ */
 inline bool plasment(DataBase &design) {
   std::vector<RowDef> &rows = design.getRows();
   std::vector<Cell> &cels = design.getCells();
   std::vector<bool> is_hpwl_net(design.net_count);
   const int32_t sw = std::max<int32_t>(1, design.params.site_width);
 
+  ///Переюираем все cell для размещения
   for (auto &cell : cels) {
-    // 1. Пропускаем фиксированные элементы (Blockages, IO-Pads) и уже
-    // размещенные ячейки!
+    // Пропускаем фиксированные элементы (Blockages, IO-Pads) и уже размещенные ячейки!
     if (!cell.isStdCell() || cell.is_placed()) {
       continue;
     }
@@ -206,7 +228,7 @@ inline bool plasment(DataBase &design) {
         for (size_t idx = start_idx; idx <= end_idx && !stop_search; ++idx) {
           const auto &interval = current_intervals[idx];
 
-// 1. Выравниваем левую границу интервала ВПРАВО к сетке
+          // Выравниваем левую границу интервала ВПРАВО к сетке
           int32_t min_valid_x = interval.x_start;
           int32_t rem_min = min_valid_x % sw;
           if (rem_min < 0) rem_min += sw;
@@ -223,7 +245,7 @@ inline bool plasment(DataBase &design) {
 
           int32_t pos_y = rows[target_row].y;
 
-          // === НОВОЕ: СНАЧАЛА ПРОВЕРЯЕМ ПЛОТНУЮ УПАКОВКУ (ЛЕВЫЙ КРАЙ) ===
+          // СНАЧАЛА ПРОВЕРЯЕМ ПЛОТНУЮ УПАКОВКУ (ЛЕВЫЙ КРАЙ)
           int64_t hpwl_at_min = CalculateHPWL(cell, min_valid_x, pos_y, design);
           eval_count++;
           
@@ -236,13 +258,12 @@ inline bool plasment(DataBase &design) {
           } else if (hpwl_at_min == best_hpwl) {
             same_hpwl_count++;
           }
-          // ==============================================================
 
-          // 2. Проецируем x_c в допустимые границы интервала
+          // Проецируем x_c в допустимые границы интервала
           int32_t pos_x = static_cast<int32_t>(
               std::clamp<int64_t>(x_c, min_valid_x, max_valid_x));
 
-          // 3. Выравниваем pos_x ВЛЕВО (floor) по сетке
+          // Выравниваем pos_x ВЛЕВО (floor) по сетке
           int32_t rem_pos = pos_x % sw;
           if (rem_pos < 0) rem_pos += sw;
           pos_x -= rem_pos;
@@ -277,8 +298,7 @@ inline bool plasment(DataBase &design) {
         }
       }
 
-    // Фиксация лучшей позиции на кристалле и вырезание занятого интервала в
-    // строке
+    // Фиксация лучшей позиции на кристалле и вырезание занятого интервала в строке
     if (best_x != -1) {
       cell.x = best_x;
       cell.y = best_y;

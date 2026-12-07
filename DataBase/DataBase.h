@@ -110,8 +110,7 @@ static_assert(sizeof(CompactVec<std::pair<int32_t, int32_t>>) == 16,
               "CompactVec must be exactly 16 bytes!");
 
 /**
- * @brief Кодирование поля int16_t Cell::type (числовой ID типа из словаря +
- * флаги падов и IP-блоков).
+ * @brief Кодирование поля int16_t Cell::type (числовой ID типа из словаря + флаги падов и IP-блоков).
  */
 namespace TypeFlags {
 constexpr int16_t DICT_ID_MASK =
@@ -133,7 +132,7 @@ constexpr int16_t IS_ROTATED_90 =
 
 /// Множитель для входных весов цепей (умножаем на 10 и записываем в int32_t)
 constexpr int32_t WEIGHT_SCALE = 10;
-
+/// @brief Хранение нетов соединенных ячеек
 struct nei {
   int32_t ID_cell;
   int32_t number_net;
@@ -143,7 +142,7 @@ struct nei {
 using NeighborLink = nei;
 
 /**
- * @brief Класс ячейки (строго по класс.md).
+ * @brief Класс ячейки
  * ID ячейки — её номер в массиве DataBase::cells.
  */
 struct Cell {
@@ -205,8 +204,7 @@ struct Cell {
 static_assert(sizeof(Cell) == 32, "Cell size must be exactly 32 bytes!");
 
 /**
- * @brief Свободный интервал [x_start, x_end) в строке для оконных запросов и
- * поиска позиций.
+ * @brief Свободный интервал [x_start, x_end) в строке для оконных запросов и поиска позиций.
  */
 struct FreeInterval {
   int32_t x_start{0};
@@ -223,8 +221,11 @@ struct FreeInterval {
  */
 struct RowDef {
   std::string id;
+  // Координата y строки
   int32_t y{0};
+  // Высота строки
   int32_t height{0};
+  // Ширина строки
   int32_t width{0};
   bool available{true};
 
@@ -301,11 +302,11 @@ public:
   /// Строки размещения со свободными интервалами
   std::vector<RowDef> rows;
 
-  // --- Словари: число <-> текстовый ID из файла ---
+  // Словари: число <-> текстовый ID из файла
   std::vector<std::string> id_to_name;
   std::unordered_map<std::string, int32_t> name_to_id;
 
-  // --- Словари: число <-> текстовый тип ячейки ---
+  // Словари: число <-> текстовый тип ячейки
   std::vector<std::string> type_id_to_name;
   std::unordered_map<std::string, int16_t> type_name_to_id;
 
@@ -315,8 +316,7 @@ public:
   void clear();
 
   /**
-   * @brief Регистрирует строковый тип ячейки ("NAND2", "INV", "BLOCKAGE",
-   * "IO_PAD") в словаре.
+   * @brief Регистрирует строковый тип ячейки ("NAND2", "INV", "BLOCKAGE", "IO_PAD") в словаре.
    * @return Числовой ID типа (0..1023).
    */
   int16_t registerCellType(const std::string &type_name);
