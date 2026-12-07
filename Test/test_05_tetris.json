@@ -1,0 +1,169 @@
+{
+  "design": {
+    "chip_width": 200,
+    "chip_height": 120,
+    "row_height": 40,
+    "row_spacing": 0,
+    "grid_size": 5,
+    "left_boundary": 0,
+    "right_boundary": 200,
+    "top_boundary": 120,
+    "bottom_boundary": 0
+  },
+  "rows": [
+    {
+      "id": "R1",
+      "y": 0,
+      "height": 40,
+      "width": 200,
+      "available": true
+    },
+    {
+      "id": "R2",
+      "y": 40,
+      "height": 40,
+      "width": 200,
+      "available": true
+    },
+    {
+      "id": "R3",
+      "y": 80,
+      "height": 40,
+      "width": 200,
+      "available": true
+    }
+  ],
+  "blockages": [],
+  "cells": [
+    {
+      "id": "D1",
+      "width": 70,
+      "height": 80,
+      "type": "DFF_X2",
+      "priority": 5
+    },
+    {
+      "id": "D2",
+      "width": 50,
+      "height": 80,
+      "type": "DFF_X2",
+      "priority": 4
+    },
+    {
+      "id": "S1",
+      "width": 40,
+      "height": 40,
+      "type": "NAND2",
+      "priority": 3
+    },
+    {
+      "id": "S2",
+      "width": 30,
+      "height": 40,
+      "type": "INV",
+      "priority": 1
+    },
+    {
+      "id": "S3",
+      "width": 30,
+      "height": 40,
+      "type": "NAND2",
+      "priority": 3
+    },
+    {
+      "id": "S4",
+      "width": 20,
+      "height": 40,
+      "type": "INV",
+      "priority": 1
+    },
+    {
+      "id": "S5",
+      "width": 20,
+      "height": 40,
+      "type": "INV",
+      "priority": 1
+    },
+    {
+      "id": "S6",
+      "width": 40,
+      "height": 40,
+      "type": "NOR3",
+      "priority": 4
+    }
+  ],
+  "nets": [
+    {
+      "net_id": "N1",
+      "cells": [
+        "D1",
+        "S1",
+        "S4"
+      ],
+      "weight": 1.2
+    },
+    {
+      "net_id": "N2",
+      "cells": [
+        "D1",
+        "D2"
+      ],
+      "weight": 1.5
+    },
+    {
+      "net_id": "N3",
+      "cells": [
+        "D2",
+        "S5",
+        "S6"
+      ],
+      "weight": 1.0
+    },
+    {
+      "net_id": "N4",
+      "cells": [
+        "S2",
+        "S3"
+      ],
+      "weight": 0.8
+    },
+    {
+      "net_id": "N5",
+      "cells": [
+        "S1",
+        "S6"
+      ],
+      "weight": 1.1
+    },
+    {
+      "net_id": "N6",
+      "cells": [
+        "S3",
+        "S5"
+      ],
+      "weight": 0.9
+    }
+  ],
+  "pad_locations": [
+    {
+      "id": "PAD_LEFT",
+      "x": 0,
+      "y": 60
+    },
+    {
+      "id": "PAD_RIGHT",
+      "x": 200,
+      "y": 60
+    }
+  ],
+  "tetris_params": {
+    "ordering_strategy": "connectivity",
+    "cost_function": "hpwl",
+    "site_width": 5,
+    "rotation_allowed": false,
+    "allow_multistory": true,
+    "gap_penalty": 0.1,
+    "boundary_penalty": 0.05,
+    "seed": 42
+  }
+}

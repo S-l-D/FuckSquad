@@ -1,0 +1,132 @@
+{
+  "design": {
+    "chip_width": 200,
+    "chip_height": 120,
+    "row_height": 40,
+    "row_spacing": 0,
+    "grid_size": 10,
+    "left_boundary": 0,
+    "right_boundary": 200,
+    "top_boundary": 120,
+    "bottom_boundary": 0
+  },
+  "rows": [
+    {
+      "id": "R1",
+      "y": 0,
+      "height": 40,
+      "width": 200,
+      "available": true
+    },
+    {
+      "id": "R2",
+      "y": 40,
+      "height": 40,
+      "width": 200,
+      "available": true
+    },
+    {
+      "id": "R3",
+      "y": 80,
+      "height": 40,
+      "width": 200,
+      "available": true
+    }
+  ],
+  "blockages": [],
+  "cells": [
+    {
+      "id": "C1",
+      "width": 30,
+      "height": 40,
+      "type": "NAND2",
+      "priority": 3
+    },
+    {
+      "id": "C2",
+      "width": 20,
+      "height": 40,
+      "type": "INV",
+      "priority": 1
+    },
+    {
+      "id": "C3",
+      "width": 33,
+      "height": 40,
+      "type": "MUX2",
+      "priority": 6
+    },
+    {
+      "id": "C4",
+      "width": 17,
+      "height": 40,
+      "type": "NOR3",
+      "priority": 4
+    },
+    {
+      "id": "C1",
+      "width": 40,
+      "height": 40,
+      "type": "DFF",
+      "priority": 5
+    },
+    {
+      "id": "C5",
+      "width": -25,
+      "height": 40,
+      "type": "NAND2",
+      "priority": 2
+    }
+  ],
+  "nets": [
+    {
+      "net_id": "N1",
+      "cells": [
+        "C1",
+        "C2",
+        "Ghost9"
+      ],
+      "weight": 1.0
+    },
+    {
+      "net_id": "N2",
+      "cells": [
+        "C2",
+        "C2"
+      ],
+      "weight": 1.2
+    },
+    {
+      "net_id": "N3",
+      "cells": [],
+      "weight": 0.8
+    },
+    {
+      "net_id": "N4",
+      "cells": [
+        "C3",
+        "C4"
+      ],
+      "weight": -1.5
+    },
+    {
+      "net_id": "N5",
+      "cells": [
+        "C1",
+        "C4"
+      ],
+      "weight": 1.0
+    }
+  ],
+  "pad_locations": [],
+  "tetris_params": {
+    "ordering_strategy": "connectivity",
+    "cost_function": "hpwl",
+    "site_width": 10,
+    "rotation_allowed": false,
+    "allow_multistory": false,
+    "gap_penalty": 0.1,
+    "boundary_penalty": 0.05,
+    "seed": 42
+  }
+}
