@@ -48,9 +48,9 @@ add_subdirectory(Algorithm)
 #add_subdirectory(GUI)
 add_subdirectory(Application)
 
-#if(WITH_TEST AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test/CMakeLists.txt")
- #   add_subdirectory(Test)
-#endif()
+if(WITH_TEST AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test/CMakeLists.txt")
+    add_subdirectory(Test)
+endif()
 
 # ТАРГЕТЫ СБОРКИ: build_debug и build_release
 set(CMAKE_CMD "${CMAKE_COMMAND}")

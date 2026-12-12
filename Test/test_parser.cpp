@@ -85,7 +85,7 @@ TEST(ParserFileTest, ParsesReferenceStringStream) {
   EXPECT_EQ(db.design.chip_width, 2000);
   EXPECT_EQ(db.design.chip_height, 1000);
   EXPECT_EQ(db.design.row_height, 40);
-  EXPECT_EQ(db.params.ordering_strategy, "connectivity");
+  EXPECT_EQ(db.params.strategy, ordering_strategy::connectivity);
 
   // Блокировка (1) + пад (1) + ячейки (2) = 4
   ASSERT_EQ(db.cells.size(), 4u);
@@ -109,10 +109,9 @@ TEST(ParserFileTest, ParsesReferenceStringStream) {
   ASSERT_GE(c2_id, 0);
 
   bool link_found = false;
-  for (const auto &[neighbor_id, weight] :
-       db.cells[static_cast<size_t>(c1_id)].neighbors) {
-    if (neighbor_id == c2_id) {
-      EXPECT_EQ(weight, 15);
+  for (const auto &link : db.cells[static_cast<size_t>(c1_id)].neighbors) {
+    if (link.ID_cell == c2_id) {
+      EXPECT_EQ(link.weight, 15);
       link_found = true;
       break;
     }

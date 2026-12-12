@@ -111,28 +111,28 @@ TEST(DatabaseTest, ReorderCellsUpdatesDictionariesAndNeighbors) {
   // возрастанию ID
   const auto &small_links = db.cells[2].neighbors;
   ASSERT_EQ(small_links.size(), 2u);
-  EXPECT_EQ(small_links[0].first, 0);
-  EXPECT_EQ(small_links[1].first, 1);
+  EXPECT_EQ(small_links[0].ID_cell, 0);
+  EXPECT_EQ(small_links[1].ID_cell, 1);
 }
 
 TEST(DatabaseTest, CompactVecCopyAndMoveOperations) {
   CompactVec<NeighborLink> original;
   for (int32_t i = 0; i < 5; ++i) {
-    original.push_back({i, i * 10});
+    original.push_back({i, 0, i * 10});
   }
   EXPECT_EQ(original.size(), 5u);
 
   // Копирование
   CompactVec<NeighborLink> copy(original);
   ASSERT_EQ(copy.size(), 5u);
-  EXPECT_EQ(copy[3].first, 3);
-  EXPECT_EQ(copy[3].second, 30);
+  EXPECT_EQ(copy[3].ID_cell, 3);
+  EXPECT_EQ(copy[3].weight, 30);
 
   // Перемещение
   CompactVec<NeighborLink> moved(std::move(original));
   EXPECT_EQ(moved.size(), 5u);
   EXPECT_TRUE(original.empty());
-  EXPECT_EQ(moved[4].first, 4);
+  EXPECT_EQ(moved[4].ID_cell, 4);
 }
 
 TEST(DatabaseTest, WriteStreamAndReparseRoundTrip) {
