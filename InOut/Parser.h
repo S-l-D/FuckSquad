@@ -8,6 +8,8 @@
 
 #include "DataBase.h"
 
+#include <nlohmann/json.hpp>
+
 #include <istream>
 #include <ostream>
 #include <string>
@@ -17,7 +19,24 @@ namespace tetris {
 class Parser {
 public:
   /**
-   * @brief Считывает JSON-файл, вызывает parseStream
+   * @brief Считывает JSON-файл без заполнения базы данных.
+   * @param Путь к файлу
+   * @return Разобранный JSON-документ
+   */
+  static nlohmann::json readFile(const std::string &filepath);
+
+  /**
+   * @brief Считывает JSON из входного потока без заполнения базы данных.
+   */
+  static nlohmann::json readStream(std::istream &input_stream);
+
+  /**
+   * @brief Заполняет базу данных по уже разобранному JSON-документу.
+   */
+  static void parseJson(const nlohmann::json &document, DataBase &db);
+
+  /**
+   * @brief Считывает JSON-файл и заполняет базу данных.
    * @param Путь к файлу
    * @param Ссылка обьект на базу данных
    */

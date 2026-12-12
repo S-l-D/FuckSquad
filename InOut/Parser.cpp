@@ -31,18 +31,7 @@ int16_t toInt16Checked(int32_t val, const std::string &field_name) {
 
 } // namespace
 
-void Parser::parseFile(const std::string &filepath, DataBase &db) {
-  std::ifstream file(filepath);
-  if (!file.is_open()) {
-    throw std::runtime_error("Parser error: Cannot open input file '" +
-                             filepath + "'");
-  }
-  parseStream(file, db);
-}
-
-void Parser::parseStream(std::istream &input_stream, DataBase &db) {
-  db.clear();
-
+nlohmann::json Parser::readStream(std::istream &input_stream) {
   json j;
   try {
     input_stream >> j;
@@ -50,6 +39,28 @@ void Parser::parseStream(std::istream &input_stream, DataBase &db) {
     throw std::runtime_error(
         std::string("Parser error: Invalid JSON syntax: ") + e.what());
   }
+  return j;
+}
+
+nlohmann::json Parser::readFile(const std::string &filepath) {
+  std::ifstream file(filepath);
+  if (!file.is_open()) {
+    throw std::runtime_error("Parser error: Cannot open input file '" +
+                             filepath + "'");
+  }
+  return readStream(file);
+}
+
+void Parser::parseFile(const std::string &filepath, DataBase &db) {
+  parseJson(readFile(filepath), db);
+}
+
+void Parser::parseStream(std::istream &input_stream, DataBase &db) {
+  parseJson(readStream(input_stream), db);
+}
+
+void Parser::parseJson(const nlohmann::json &j, DataBase &db) {
+  db.clear();
 
   if (!j.is_object() || j.empty()) {
     throw std::runtime_error(

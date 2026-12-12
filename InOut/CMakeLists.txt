@@ -3,11 +3,13 @@ add_library(InOut STATIC "")
 target_sources(InOut
     PRIVATE
         Parser.cpp
+        Verificator.cpp
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}"
         FILES
             Parser.h
+            Verificator.hpp
 )
 
 # 2. Экспорт путей поиска заголовков (чтобы Application и Test могли делать #include "parser.h")
@@ -24,6 +26,5 @@ target_include_directories(InOut
 target_link_libraries(InOut
     PUBLIC
         DataBase
-    PRIVATE
         nlohmann_json::nlohmann_json
 )
