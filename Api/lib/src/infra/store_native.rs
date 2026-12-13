@@ -1,7 +1,15 @@
+//! Native HTTP transport with connection pooling across requests.
+
+use super::{BASE_URL, decode_response};
 use reqwest::{Client, RequestBuilder};
 use serde::{Serialize, de::DeserializeOwned};
+use std::sync::LazyLock;
 
-const BASE_URL: &str = "https://tetrisapi.webschool.au";
+static CLIENT: LazyLock<Client> = LazyLock::new(Client::new);
+
+fn endpoint(path: &str) -> String {
+    format!("{}/{path}", BASE_URL.trim_end_matches('/'))
+}
 
 async fn send<M: DeserializeOwned>(request: RequestBuilder) -> Result<M, String> {
     let response = request
@@ -13,34 +21,31 @@ async fn send<M: DeserializeOwned>(request: RequestBuilder) -> Result<M, String>
         .text()
         .await
         .map_err(|error| format!("Cannot read response: {error}"))?;
-    if !status.is_success() {
-        return Err(format!("Request failed (HTTP {}): {body}", status.as_u16()));
-    }
-    serde_json::from_str(&body).map_err(|error| format!("Invalid response JSON: {error}"))
+    decode_response(status.as_u16(), &body)
 }
 
-pub async fn get<M: DeserializeOwned>(url: &str) -> Result<M, String> {
-    send(Client::new().get(format!("{BASE_URL}/{url}"))).await
+pub async fn get<M: DeserializeOwned>(path: &str) -> Result<M, String> {
+    send(CLIENT.get(endpoint(path))).await
 }
 
-pub async fn post<T: Serialize, M: DeserializeOwned>(url: &str, body: T) -> Result<M, String> {
-    send(Client::new().post(format!("{BASE_URL}/{url}")).json(&body)).await
+pub async fn post<T: Serialize, M: DeserializeOwned>(path: &str, body: T) -> Result<M, String> {
+    send(CLIENT.post(endpoint(path)).json(&body)).await
 }
 
-pub async fn put<T: Serialize, M: DeserializeOwned>(url: &str, body: T) -> Result<M, String> {
-    send(Client::new().put(format!("{BASE_URL}/{url}")).json(&body)).await
+pub async fn put<T: Serialize, M: DeserializeOwned>(path: &str, body: T) -> Result<M, String> {
+    send(CLIENT.put(endpoint(path)).json(&body)).await
 }
 
-pub async fn put_bytes<M: DeserializeOwned>(url: &str, body: Vec<u8>) -> Result<M, String> {
+pub async fn put_bytes<M: DeserializeOwned>(path: &str, body: Vec<u8>) -> Result<M, String> {
     send(
-        Client::new()
-            .put(format!("{BASE_URL}/{url}"))
+        CLIENT
+            .put(endpoint(path))
             .header("Content-Type", "application/octet-stream")
             .body(body),
     )
     .await
 }
 
-pub async fn delete<M: DeserializeOwned>(url: &str) -> Result<M, String> {
-    send(Client::new().delete(format!("{BASE_URL}/{url}"))).await
+pub async fn delete<M: DeserializeOwned>(path: &str) -> Result<M, String> {
+    send(CLIENT.delete(endpoint(path))).await
 }

@@ -1,3 +1,6 @@
+//! Shared layout models and optional browser and native HTTP clients.
+//! Enable `wasm` for the browser or `native` for desktop; DTOs need neither.
+
 pub mod dto;
 
 #[cfg(any(

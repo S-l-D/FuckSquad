@@ -1,5 +1,8 @@
 #!/bin/bash
 
+start=$SECONDS
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")" || exit "$?"
+
 #Конфигурация - изменяемые параметры
 moduleName='tetrisapi'
 moduleVersion='24.01'
@@ -13,16 +16,12 @@ pubPort='30303'
 # DATABASE.DBNAME=user
 
 # Возможные параметры запуска
-#         - Без параметров - стандартно для разработки - очистка, очистка логов, сборка, локальный запуск
-#           тоже что запустить ./run -c -cl -b -l
-# -b      - Сборка *. war артефакта и docker образа
-# -upg    - Выполнение новых скриптов postgresql
-# -c      - удаление docker container и image
-# -cl     - Удаление логов проекта
-# -cmr    - Удаление кеша сохранённых maven артефактов
-# -l      - запуск с локальной конфигурацией(для разработки или тестового сервера)
-# -s      - серверная конфигурация (au или prod)
-# -dru    - push образа docker в nexus-сервер
+# Без параметров: удаление контейнера и образа, сборка, локальный запуск
+# -b      - сборка API и Docker-образа
+# -c      - удаление контейнера и образа
+# -l      - запуск с локальной конфигурацией
+# -s      - запуск с серверной конфигурацией
+# -cup    - обновление зависимостей Rust
 
 #Статические настройки(маловероятно что нужно будет менять)
 storageRoot='/home/data'
@@ -72,15 +71,12 @@ function serverrun {
 }
 
 function cargoupdate {
-    cd lib
-    cargo update
-    cd ..
-    cargo update
+    cargo update --manifest-path lib/Cargo.toml && cargo update
 }
 
 function build {
     echo -e "${LGREEN}$(date +"%Y-%m-%d %T") cargo build --release ${moduleId}${NC}"
-    cargo build --release
+    cargo build --release --locked || return "$?"
     echo -e "${LGREEN}$(date +"%Y-%m-%d %T") building image ${imageId}${NC}"
     docker build --build-context tetric_release=../Release -t "$imageId" .
 }
@@ -212,22 +208,24 @@ function updatepostgres {
 if [ $# -eq 0 ]
   then
     clear
-    build
-    localrun
+    build && localrun || exit "$?"
 fi
 
-POSITIONAL=()
 while [[ $# -gt 0 ]]
 do
 key="$1"
 
 case $key in
     -b)
-        build
+        build || exit "$?"
+        shift
+    ;;
+    -l)
+        localrun || exit "$?"
         shift
     ;;
     -s)
-        serverrun
+        serverrun || exit "$?"
         shift
     ;;
     -c)
@@ -235,14 +233,16 @@ case $key in
         shift
     ;;
     -cup)
-        cargoupdate
+        cargoupdate || exit "$?"
         shift
+    ;;
+    *)
+        echo "Unknown option: $key" >&2
+        exit 2
     ;;
 esac
 done
-set -- "${POSITIONAL[@]}"
 
-end=`date +%s`
-runtime=$((end-start))
+runtime=$((SECONDS-start))
 
 echo -e "${LGREEN}$(date +"%Y-%m-%d %T") Total time: ${YELLOW}" $runtime "${LGREEN} seconds ${NC}"

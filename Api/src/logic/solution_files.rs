@@ -1,3 +1,5 @@
+//! Validates, stores, and processes one input and output per solution.
+
 use common::model::status_message::StatusMessage;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,30 +23,36 @@ impl Default for SolutionFiles {
 }
 
 impl SolutionFiles {
+    /// Returns the data directory for a solution ID.
     pub fn directory(&self, id: Uuid) -> PathBuf {
         self.root.join(id.to_string())
     }
 
+    /// Returns the canonical input path.
     pub fn source(&self, id: Uuid) -> PathBuf {
         self.directory(id).join("source.json")
     }
 
+    /// Returns the canonical output path.
     pub fn result(&self, id: Uuid) -> PathBuf {
         self.directory(id).join("result.json")
     }
 
+    /// Creates a new solution directory and refuses to reuse an existing one.
     pub fn create(&self, id: Uuid) -> Result<(), StatusMessage> {
         fs::create_dir_all(&self.root).map_err(storage_error)?;
         // Never reuse another solution's directory during creation.
         fs::create_dir(self.directory(id)).map_err(storage_error)
     }
 
+    /// Deserializes uploaded JSON to the shared layout model.
     pub fn parse_source(bytes: &[u8]) -> Result<Layout, StatusMessage> {
         serde_json::from_slice(bytes).map_err(|error| {
             StatusMessage::make_bad_request_message(&format!("File is not a Layout: {error}"))
         })
     }
 
+    /// Replaces the input and invalidates the previously generated output.
     pub fn save_source(&self, id: Uuid, layout: &Layout) -> Result<(), StatusMessage> {
         // Legacy solutions may have been created before directory provisioning.
         fs::create_dir_all(self.directory(id)).map_err(storage_error)?;
@@ -71,6 +79,7 @@ impl SolutionFiles {
         write.map_err(storage_error)
     }
 
+    /// Runs TetrIC with a ten-minute deadline and publishes a valid output.
     pub fn process(&self, id: Uuid) -> Result<Layout, StatusMessage> {
         let binary = std::env::var_os("TETRIC_BIN")
             .map(PathBuf::from)
@@ -124,7 +133,11 @@ impl SolutionFiles {
             if !status.success() {
                 eprintln!("TetrIC exited with {status} for solution {id}");
                 return Err(match fs::read_to_string(&errors) {
-                    Ok(report) => StatusMessage::make_bad_request_message(&report),
+                    // TetrIC uses EX_DATAERR for input validation and incomplete placement.
+                    Ok(report) if status.code() == Some(65) => {
+                        StatusMessage::make_bad_request_message(&report)
+                    }
+                    Ok(report) => StatusMessage::make_internal_server_error_message(&report),
                     Err(error) => {
                         eprintln!("Cannot read TetrIC error report for solution {id}: {error}");
                         StatusMessage::make_internal_server_error_message(
@@ -151,6 +164,7 @@ impl SolutionFiles {
         result
     }
 
+    /// Reads an input or output layout, returning not found when it is absent.
     pub fn read(&self, id: Uuid, output: bool) -> Result<Layout, StatusMessage> {
         let path = if output {
             self.result(id)
@@ -210,7 +224,8 @@ mod tests {
             );
         }
         let source = include_bytes!("../../../GUI/examples/layout.json");
-        let layout = SolutionFiles::parse_source(source).unwrap();
+        let mut layout = SolutionFiles::parse_source(source).unwrap();
+        layout.cells[0].placed = Some(true);
         files.save_source(id, &layout).unwrap();
         assert_eq!(files.read(id, false).unwrap(), layout);
         fs::write(files.result(id), serde_json::to_vec(&layout).unwrap()).unwrap();

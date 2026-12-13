@@ -1,7 +1,10 @@
+//! Read-only properties for the current placement and selected object.
+
 use super::canvas::ViewLayout;
 use super::SelectedObject;
 use dioxus::prelude::*;
 
+/// Shows layout totals and details of the selected object.
 #[component]
 pub fn Inspector(layout: ViewLayout, selected_object: Option<SelectedObject>) -> Element {
     let selected = match &selected_object {

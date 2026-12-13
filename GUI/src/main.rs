@@ -1,5 +1,6 @@
+//! Dioxus application for browsing projects and inspecting processed chip layouts.
+
 mod components;
-// mod model;
 
 use components::canvas::{ChipCanvas, ViewLayout};
 use components::inspector::Inspector;
@@ -17,11 +18,9 @@ fn App() -> Element {
     let mut selection = use_signal(|| None::<LayoutSelection>);
     let mut layout_resource = use_resource(move || async move {
         match selection() {
-            Some(selected) => {
-                tetrislib::store::solution_layout(&selected.solution, true)
-                    .await
-                    .map(|layout| Some(ViewLayout::new(layout)))
-            }
+            Some(selected) => tetrislib::store::solution_layout(&selected.solution, true)
+                .await
+                .map(|layout| Some(ViewLayout::new(layout))),
             None => Ok::<Option<ViewLayout>, String>(None),
         }
     });
@@ -51,7 +50,12 @@ fn App() -> Element {
                     onselect: move |selected| {
                         selected_id.set(None);
                         layout_resource.clear();
-                        selection.set(Some(selected));
+                        if selection.peek().as_ref() == Some(&selected) {
+                            // Replacing an input can produce a new layout for the same solution ID.
+                            layout_resource.restart();
+                        } else {
+                            selection.set(Some(selected));
+                        }
                     },
                 }
                 div { class: "layout-content",

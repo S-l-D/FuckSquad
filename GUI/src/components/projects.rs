@@ -1,3 +1,5 @@
+//! Project tree, metadata editors, and the solution upload form.
+
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use serde::Deserialize;
@@ -9,11 +11,6 @@ use tetrislib::store;
 enum EditorError {
     Message(String),
     Tetric(Vec<TetricDiagnostic>),
-}
-
-#[derive(Deserialize)]
-struct ApiStatusMessage {
-    message: String,
 }
 
 #[derive(Deserialize)]
@@ -31,15 +28,8 @@ struct TetricDiagnostic {
 
 impl EditorError {
     fn from_request(error: String) -> Self {
-        // Both HTTP transports include the response body after the status.
-        let body = error
-            .strip_prefix("Request failed (HTTP ")
-            .and_then(|response| response.split_once("): "))
-            .map_or(error.as_str(), |(_, body)| body);
-        let Ok(status) = serde_json::from_str::<ApiStatusMessage>(body) else {
-            return Self::Message(error);
-        };
-        if let Ok(mut report) = serde_json::from_str::<TetricReport>(&status.message) {
+        // The store unwraps StatusMessage; a TetrIC upload error contains the report JSON.
+        if let Ok(mut report) = serde_json::from_str::<TetricReport>(&error) {
             report.errors.retain(|entry| entry.severity == "error");
             if report.errors.is_empty() {
                 return Self::Message(
@@ -48,7 +38,7 @@ impl EditorError {
             }
             return Self::Tetric(report.errors);
         }
-        Self::Message(status.message)
+        Self::Message(error)
     }
 }
 
@@ -58,32 +48,28 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn extracts_tetric_errors_from_the_api_status_message() {
+    fn lists_tetric_errors_and_preserves_plain_messages() {
         let report = json!({
             "errors": [
                 {"severity": "error", "path": "cells[0]", "message": "Cell width must be positive"},
                 {"severity": "warning", "path": "nets", "message": "Unused net"}
             ]
         });
-        let body = json!({"message": report.to_string()});
-        let EditorError::Tetric(errors) =
-            EditorError::from_request(format!("Request failed (HTTP 400): {body}"))
-        else {
+        let EditorError::Tetric(errors) = EditorError::from_request(report.to_string()) else {
             panic!("expected TetrIC diagnostics");
         };
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].path, "cells[0]");
         assert_eq!(errors[0].message, "Cell width must be positive");
 
-        let error = EditorError::from_request(
-            r#"Request failed (HTTP 500): {"message":"TetrIC could not start"}"#.into(),
-        );
+        let error = EditorError::from_request("TetrIC could not start".into());
         assert!(
             matches!(error, EditorError::Message(message) if message == "TetrIC could not start")
         );
     }
 }
 
+/// Identifies the output layout currently selected in the project tree.
 #[derive(Clone, PartialEq)]
 pub struct LayoutSelection {
     pub solution: String,
@@ -127,6 +113,7 @@ enum DeleteTarget {
     },
 }
 
+/// Shows project and solution metadata and handles mutations through dialogs.
 #[component]
 pub fn ProjectsPanel(
     selected: Option<LayoutSelection>,
@@ -178,21 +165,21 @@ pub fn ProjectsPanel(
                                     div { class: "project-actions",
                                         button { class: "text-button",
                                             onclick: {
-                                                let project = project.clone();
-                                                move |_| editor.set(Some(Editor::AddSolution {
+                                                let action = Editor::AddSolution {
                                                     project: project.id.to_string(),
                                                     project_name: project.name.clone(),
-                                                }))
+                                                };
+                                                move |_| editor.set(Some(action.clone()))
                                             }, "+ Add solution"
                                         }
                                         button { class: "text-button",
                                             onclick: {
-                                                let project = project.clone();
-                                                move |_| editor.set(Some(Editor::EditProject {
+                                                let action = Editor::EditProject {
                                                     id: project.id.to_string(),
                                                     name: project.name.clone(),
                                                     description: project.description.clone(),
-                                                }))
+                                                };
+                                                move |_| editor.set(Some(action.clone()))
                                             }, "Edit"
                                         }
                                         button { class: "text-button danger-text",
@@ -260,6 +247,15 @@ pub fn ProjectsPanel(
                 action,
                 selected: selected.clone(),
                 onclose: move |_| { editor.set(None); projects.restart(); },
+                onuploadfailed: {
+                    let active = selected.clone();
+                    move |solution: Option<String>| {
+                        if active.as_ref().is_some_and(|active| Some(&active.solution) == solution.as_ref()) {
+                            onclear.call(());
+                        }
+                        projects.restart();
+                    }
+                },
                 onsaved: move |selection| {
                     editor.set(None);
                     projects.restart();
@@ -290,6 +286,7 @@ fn ProjectEditor(
     selected: Option<LayoutSelection>,
     onclose: EventHandler,
     onsaved: EventHandler<Option<LayoutSelection>>,
+    onuploadfailed: EventHandler<Option<String>>,
 ) -> Element {
     let initial_name = match &action {
         Editor::EditProject { name, .. } | Editor::EditSolution { name, .. } => name.clone(),
@@ -380,6 +377,10 @@ fn ProjectEditor(
                                 },
                             }
                         } else { Vec::new() };
+                        let replaced_solution = match &action {
+                            Editor::AddInput { solution, .. } => Some(solution.clone()),
+                            _ => None,
+                        };
                         let result = match action {
                             Editor::AddProject => store::create_project(ProjectRequest {
                                 id: None, name, description,
@@ -423,7 +424,13 @@ fn ProjectEditor(
                         saving.set(false);
                         match result {
                             Ok(selection) => onsaved.call(selection),
-                            Err(message) => error.set(Some(EditorError::from_request(message))),
+                            Err(message) => {
+                                error.set(Some(EditorError::from_request(message)));
+                                // An attempted upload can leave the input saved without an output.
+                                if replaced_solution.is_some() || created_solution().is_some() {
+                                    onuploadfailed.call(replaced_solution);
+                                }
+                            },
                         }
                     });
                 },

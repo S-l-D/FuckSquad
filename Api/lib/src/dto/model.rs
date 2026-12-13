@@ -1,5 +1,8 @@
+//! The layout JSON exchanged with the processor and viewer.
+
 use serde::{Deserialize, Serialize};
 
+/// A chip layout accepted by the API or returned by TetrIC.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     pub design: Design,
@@ -17,6 +20,7 @@ pub struct Layout {
     pub tetris_params: Option<TetrisParams>,
 }
 
+/// Chip dimensions, boundaries, and placement grid.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Design {
     pub chip_width: f64,
@@ -30,6 +34,7 @@ pub struct Design {
     pub bottom_boundary: f64,
 }
 
+/// A standard cell with optional lower-left placement coordinates.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Cell {
     pub id: String,
@@ -37,6 +42,9 @@ pub struct Cell {
     pub x: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y: Option<f64>,
+    /// Explicit placement flag when supplied by the layout format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placed: Option<bool>,
     pub width: f64,
     pub height: f64,
     #[serde(rename = "type")]
@@ -45,11 +53,14 @@ pub struct Cell {
 }
 
 impl Cell {
+    /// Checks the explicit flag and coordinates, or infers placement for legacy layouts.
     pub fn is_placed(&self) -> bool {
-        matches!((self.x, self.y), (Some(x), Some(y)) if x.is_finite() && y.is_finite())
+        self.placed != Some(false)
+            && matches!((self.x, self.y), (Some(x), Some(y)) if x.is_finite() && y.is_finite())
     }
 }
 
+/// A horizontal row available to the placement algorithm when enabled.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Row {
     pub id: String,
@@ -59,6 +70,7 @@ pub struct Row {
     pub available: bool,
 }
 
+/// A rectangular area reserved from placement.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Blockage {
     pub id: String,
@@ -68,6 +80,7 @@ pub struct Blockage {
     pub height: f64,
 }
 
+/// A connection between cells and pads.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Net {
     pub net_id: String,
@@ -77,6 +90,7 @@ pub struct Net {
     pub weight: f64,
 }
 
+/// The location of a pad in layout coordinates.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PadLocation {
     pub id: String,
@@ -84,6 +98,7 @@ pub struct PadLocation {
     pub y: f64,
 }
 
+/// Placement options passed to TetrIC.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TetrisParams {
     pub ordering_strategy: String,

@@ -1,3 +1,5 @@
+//! SVG rendering, hit testing, and viewport navigation for a processed layout.
+
 use super::SelectedObject;
 use dioxus::html::{
     geometry::{PixelsRect, WheelDelta},
@@ -31,6 +33,7 @@ impl PartialEq for ViewLayout {
 }
 
 impl ViewLayout {
+    /// Builds the SVG path and lookup tables once for a received layout.
     pub fn new(layout: Layout) -> Self {
         let mut cell_path = String::new();
         let mut placed = 0;
@@ -69,10 +72,12 @@ impl ViewLayout {
         }))
     }
 
+    /// Borrows the layout as received from the API.
     pub fn raw(&self) -> &Layout {
         &self.0.layout
     }
 
+    /// Returns the number of cells marked placed or given valid legacy coordinates.
     pub fn placed_count(&self) -> usize {
         self.0.placed
     }
@@ -95,6 +100,7 @@ impl ViewLayout {
             .collect()
     }
 
+    /// Finds a cell by its layout ID.
     pub fn cell(&self, id: &str) -> Option<&Cell> {
         self.0
             .cell_indices
@@ -156,6 +162,9 @@ fn move_view(
 fn fit_placed_cells(layout: &Layout) -> (f64, f64, f64) {
     let design_w = layout.design.chip_width;
     let design_h = layout.design.chip_height;
+    if !valid_dimensions(design_w, design_h) {
+        return (1.0, 0.0, 0.0);
+    }
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
@@ -184,6 +193,11 @@ fn fit_placed_cells(layout: &Layout) -> (f64, f64, f64) {
     (zoom, pan_x, pan_y)
 }
 
+fn valid_dimensions(width: f64, height: f64) -> bool {
+    width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0
+}
+
+/// Draws the layout and lets the user navigate and select objects.
 #[component]
 pub fn ChipCanvas(
     layout: ViewLayout,
@@ -201,7 +215,7 @@ pub fn ChipCanvas(
 
     let width = layout.raw().design.chip_width;
     let height = layout.raw().design.chip_height;
-    if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
+    if !valid_dimensions(width, height) {
         return rsx! { div { class: "notice error", "design.chip_width and chip_height must be positive finite values." } };
     }
 
@@ -257,6 +271,11 @@ pub fn ChipCanvas(
                                 svg_size.set((rect.size.width.max(1.0), rect.size.height.max(1.0)));
                             }
                         });
+                    },
+                    onresize: move |event| {
+                        if let Ok(size) = event.get_border_box_size() {
+                            svg_size.set((size.width.max(1.0), size.height.max(1.0)));
+                        }
                     },
                     onmousedown: move |event| {
                         if event.trigger_button() == Some(MouseButton::Primary) {
@@ -526,6 +545,14 @@ fn CellLabels(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_design_dimensions_do_not_panic_before_rendering() {
+        let mut layout: Layout =
+            serde_json::from_str(include_str!("../../examples/layout.json")).unwrap();
+        layout.design.chip_width = -1.0;
+        assert_eq!(ViewLayout::new(layout).0.fit, (1.0, 0.0, 0.0));
+    }
 
     #[test]
     fn cell_and_pad_connections_work_in_both_directions() {

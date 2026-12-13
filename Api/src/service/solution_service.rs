@@ -1,12 +1,16 @@
+//! HTTP routes for solution metadata, upload, and layout retrieval.
+
 use crate::entity::solution::Solution;
 use crate::logic::solution_logic::SolutionLogic;
+use crate::service::{block_error, require_id};
 use actix_web::web::Json;
-use actix_web::{HttpRequest, HttpResponse, delete, get, post, put, web};
+use actix_web::{HttpResponse, delete, get, post, put, web};
 use common::config::app_data::AppData;
 use common::model::status_message::StatusMessage;
 use tetrislib::dto::solution_request::SolutionRequest;
 use uuid::Uuid;
 
+/// Registers `/solution` routes and applies the binary upload limit.
 pub fn init_routes(config: &mut web::ServiceConfig) {
     config.service(
         web::scope("/solution")
@@ -21,66 +25,68 @@ pub fn init_routes(config: &mut web::ServiceConfig) {
     );
 }
 
+/// Creates a solution and its storage directory.
 #[post("")]
 pub async fn create(
-    app_data: web::Data<AppData>,
-    entity_req: Json<SolutionRequest>,
+    app: web::Data<AppData>,
+    request: Json<SolutionRequest>,
 ) -> Result<HttpResponse, StatusMessage> {
-    let res =
-        web::block(move || SolutionLogic::create(app_data, Solution::from_request(&entity_req)))
-            .await
-            .map_err(|e| {
-                eprintln!("{:?}", e);
-                StatusMessage::make_internal_server_error_message("")
-            })??;
-    Ok(HttpResponse::Ok().json(res.to_response()))
+    let response = web::block(move || {
+        SolutionLogic::create(app, Solution::from_request(&request))
+            .map(|solution| solution.to_response())
+    })
+    .await
+    .map_err(block_error)??;
+    Ok(HttpResponse::Ok().json(response))
 }
 
+/// Updates editable solution metadata. The server manages layout files separately.
 #[put("")]
 pub async fn update(
-    app_data: web::Data<AppData>,
-    entity_req: Json<SolutionRequest>,
+    app: web::Data<AppData>,
+    request: Json<SolutionRequest>,
 ) -> Result<HttpResponse, StatusMessage> {
-    let res =
-        web::block(move || SolutionLogic::update(app_data, Solution::from_request(&entity_req)))
-            .await
-            .map_err(|e| {
-                eprintln!("{:?}", e);
-                StatusMessage::make_internal_server_error_message("")
-            })??;
-    Ok(HttpResponse::Ok().json(res.to_response()))
+    require_id(request.id)?;
+    let response = web::block(move || {
+        SolutionLogic::update(app, Solution::from_request(&request))
+            .map(|solution| solution.to_response())
+    })
+    .await
+    .map_err(block_error)??;
+    Ok(HttpResponse::Ok().json(response))
 }
 
+/// Soft deletes a solution.
 #[delete("/{id}")]
 pub async fn delete(
-    app_data: web::Data<AppData>,
-    req: HttpRequest,
+    app: web::Data<AppData>,
+    id: web::Path<Uuid>,
 ) -> Result<HttpResponse, StatusMessage> {
-    let id: Uuid = req.match_info().get("id").unwrap().parse().unwrap();
-    let res = web::block(move || SolutionLogic::delete(app_data, id))
-        .await
-        .map_err(|e| {
-            eprintln!("{:?}", e);
-            StatusMessage::make_internal_server_error_message("")
-        })??;
-    Ok(HttpResponse::Ok().json(res.to_response()))
+    let response = web::block(move || {
+        SolutionLogic::delete(app, id.into_inner()).map(|solution| solution.to_response())
+    })
+    .await
+    .map_err(block_error)??;
+    Ok(HttpResponse::Ok().json(response))
 }
 
+/// Returns solution metadata and the current layout availability.
 #[get("/{id}")]
 pub async fn get(
-    app_data: web::Data<AppData>,
-    req: HttpRequest,
+    app: web::Data<AppData>,
+    id: web::Path<Uuid>,
 ) -> Result<HttpResponse, StatusMessage> {
-    let id: Uuid = req.match_info().get("id").unwrap().parse().unwrap();
-    let res = web::block(move || SolutionLogic::find(app_data, id))
-        .await
-        .map_err(|e| {
-            eprintln!("{:?}", e);
-            StatusMessage::make_internal_server_error_message("")
-        })??;
-    Ok(HttpResponse::Ok().json(res.to_response()))
+    let response = web::block(move || {
+        SolutionLogic::find(app, id.into_inner()).map(|solution| solution.to_response())
+    })
+    .await
+    .map_err(block_error)??;
+    Ok(HttpResponse::Ok().json(response))
 }
 
+/// Accepts layout JSON as bytes and returns the processed layout.
+///
+/// TetrIC validation failures return HTTP 400 with a diagnostic report in `StatusMessage.message`.
 #[put("/{id}/source")]
 pub async fn upload_source(
     app_data: web::Data<AppData>,
@@ -93,6 +99,7 @@ pub async fn upload_source(
     Ok(HttpResponse::Ok().json(layout))
 }
 
+/// Returns the saved input layout if an upload has reached storage.
 #[get("/{id}/source")]
 pub async fn source(
     app_data: web::Data<AppData>,
@@ -104,6 +111,7 @@ pub async fn source(
     Ok(HttpResponse::Ok().json(layout))
 }
 
+/// Returns the processed output layout, or HTTP 404 if unavailable.
 #[get("/{id}/result")]
 pub async fn result(
     app_data: web::Data<AppData>,
@@ -115,19 +123,13 @@ pub async fn result(
     Ok(HttpResponse::Ok().json(layout))
 }
 
-fn block_error(error: actix_web::error::BlockingError) -> StatusMessage {
-    eprintln!("{error}");
-    StatusMessage::make_internal_server_error_message("Could not access solution layout")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use actix_web::{App, http::StatusCode, test};
     use common::config::{Config, DatabaseConfig, ServerConfig, ServicesConfig};
 
-    #[actix_web::test]
-    async fn invalid_octet_stream_is_http_400_before_database_access() {
+    fn app_data() -> web::Data<AppData> {
         let config = Config {
             server: ServerConfig {
                 host: "127.0.0.1".into(),
@@ -142,14 +144,18 @@ mod tests {
                 suffix: None,
             },
         };
-        let app_data =
-            AppData::new_with_public_bytes(None, config, "test".into(), "test".into(), vec![0]);
-        let app = test::init_service(
-            App::new()
-                .app_data(web::Data::new(app_data))
-                .configure(init_routes),
-        )
-        .await;
+        web::Data::new(AppData::new_with_public_bytes(
+            None,
+            config,
+            "test".into(),
+            "test".into(),
+            vec![0],
+        ))
+    }
+
+    #[actix_web::test]
+    async fn invalid_octet_stream_is_http_400_before_database_access() {
+        let app = test::init_service(App::new().app_data(app_data()).configure(init_routes)).await;
         let url = format!("/solution/{}/source", Uuid::new_v4());
         for body in ["not json", "{}", r#"{"design": {}}"#] {
             let request = test::TestRequest::put()
@@ -171,5 +177,50 @@ mod tests {
             test::call_service(&app, request).await.status(),
             StatusCode::PAYLOAD_TOO_LARGE
         );
+    }
+
+    #[actix_web::test]
+    async fn metadata_routes_reject_missing_and_malformed_ids() {
+        let app = test::init_service(
+            App::new()
+                .app_data(app_data())
+                .configure(crate::service::app_config),
+        )
+        .await;
+        for resource in ["project", "solution"] {
+            let path = format!("/{resource}/invalid-id");
+            for method in [
+                actix_web::http::Method::GET,
+                actix_web::http::Method::DELETE,
+            ] {
+                let request = test::TestRequest::default()
+                    .method(method)
+                    .uri(&path)
+                    .to_request();
+                assert_eq!(
+                    test::call_service(&app, request).await.status(),
+                    StatusCode::BAD_REQUEST
+                );
+            }
+        }
+        for (resource, body) in [
+            (
+                "project",
+                serde_json::json!({"name": "Project", "description": ""}),
+            ),
+            (
+                "solution",
+                serde_json::json!({"name": "Solution", "project": Uuid::nil(), "version": "1"}),
+            ),
+        ] {
+            let request = test::TestRequest::put()
+                .uri(&format!("/{resource}"))
+                .set_json(body)
+                .to_request();
+            assert_eq!(
+                test::call_service(&app, request).await.status(),
+                StatusCode::BAD_REQUEST
+            );
+        }
     }
 }
