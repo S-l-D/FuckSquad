@@ -64,6 +64,8 @@ h1 { margin: 0 0 3px; font-size: 19px; letter-spacing: .15px; }
 .solution-version { font-size: 11px; color: #92a5be; }
 .empty-solutions { margin: 12px 0 2px 10px; }
 .panel-error, .form-error { color: #ffb3b9; font-size: 13px; overflow-wrap: anywhere; }
+.upload-error-list { max-height: 12rem; overflow-y: auto; margin: 8px 0 0; padding-inline-start: 22px; }
+.upload-error-list li + li { margin-top: 6px; }
 .editor-dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid #3a4d67; border-radius: 14px; background: #142035; color: #dbe5f3; padding: 24px; box-shadow: 0 24px 80px #0008; }
 .editor-dialog::backdrop { background: #050c19bd; }
 .editor-dialog fieldset { border: 0; margin: 20px 0 0; padding: 0; min-width: 0; }

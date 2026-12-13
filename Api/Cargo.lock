@@ -5118,11 +5118,7 @@ name = "tetrislib"
 version = "0.1.0"
 dependencies = [
  "serde",
- "serde_json",
  "uuid",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]

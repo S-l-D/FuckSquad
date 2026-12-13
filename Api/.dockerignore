@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!.env
+!target/
+!target/release/
+!target/release/tetrisapi
+!resources/
+!resources/updates/
+!resources/updates/**

@@ -104,14 +104,14 @@ impl SolutionLogic {
                 eprintln!("{error}");
                 StatusMessage::make_internal_server_error_message("Cannot update solution source")
             })?;
-        files.process(id)?;
+        let output = files.process(id)?;
         SolutionDao::set_output_path(app_data.conn(), id, &files.result(id).to_string_lossy())
             .map_err(|error| {
                 eprintln!("Cannot update solution output: {error}");
                 let _ = std::fs::remove_file(files.result(id));
                 StatusMessage::make_internal_server_error_message("Cannot update solution output")
             })?;
-        Ok(layout)
+        Ok(output)
     }
 
     pub fn read_layout(

@@ -1,9 +1,88 @@
 use dioxus::html::FileData;
 use dioxus::prelude::*;
+use serde::Deserialize;
 use tetrislib::dto::model::Layout;
 use tetrislib::dto::project_request::ProjectRequest;
 use tetrislib::dto::solution_request::SolutionRequest;
 use tetrislib::store;
+
+enum EditorError {
+    Message(String),
+    Tetric(Vec<TetricDiagnostic>),
+}
+
+#[derive(Deserialize)]
+struct ApiStatusMessage {
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct TetricReport {
+    errors: Vec<TetricDiagnostic>,
+}
+
+#[derive(Deserialize)]
+struct TetricDiagnostic {
+    severity: String,
+    #[serde(default)]
+    path: String,
+    message: String,
+}
+
+impl EditorError {
+    fn from_request(error: String) -> Self {
+        // Both HTTP transports include the response body after the status.
+        let body = error
+            .strip_prefix("Request failed (HTTP ")
+            .and_then(|response| response.split_once("): "))
+            .map_or(error.as_str(), |(_, body)| body);
+        let Ok(status) = serde_json::from_str::<ApiStatusMessage>(body) else {
+            return Self::Message(error);
+        };
+        if let Ok(mut report) = serde_json::from_str::<TetricReport>(&status.message) {
+            report.errors.retain(|entry| entry.severity == "error");
+            if report.errors.is_empty() {
+                return Self::Message(
+                    "TetrIC could not process this layout. No error details were reported.".into(),
+                );
+            }
+            return Self::Tetric(report.errors);
+        }
+        Self::Message(status.message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EditorError;
+    use serde_json::json;
+
+    #[test]
+    fn extracts_tetric_errors_from_the_api_status_message() {
+        let report = json!({
+            "errors": [
+                {"severity": "error", "path": "cells[0]", "message": "Cell width must be positive"},
+                {"severity": "warning", "path": "nets", "message": "Unused net"}
+            ]
+        });
+        let body = json!({"message": report.to_string()});
+        let EditorError::Tetric(errors) =
+            EditorError::from_request(format!("Request failed (HTTP 400): {body}"))
+        else {
+            panic!("expected TetrIC diagnostics");
+        };
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].path, "cells[0]");
+        assert_eq!(errors[0].message, "Cell width must be positive");
+
+        let error = EditorError::from_request(
+            r#"Request failed (HTTP 500): {"message":"TetrIC could not start"}"#.into(),
+        );
+        assert!(
+            matches!(error, EditorError::Message(message) if message == "TetrIC could not start")
+        );
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub struct LayoutSelection {
@@ -228,7 +307,7 @@ fn ProjectEditor(
     };
     let mut version = use_signal(|| initial_version);
     let mut saving = use_signal(|| false);
-    let mut error = use_signal(|| None::<String>);
+    let mut error = use_signal(|| None::<EditorError>);
     let mut file = use_signal(|| None::<FileData>);
     // Retain the created ID if uploading fails, so retry never creates a duplicate solution.
     let mut created_solution = use_signal(|| None::<String>);
@@ -265,7 +344,7 @@ fn ProjectEditor(
                     let description = description();
                     let version = version().trim().to_string();
                     if (!input_only && name.is_empty()) || (is_solution && version.is_empty()) {
-                        error.set(Some("Please complete the required fields.".to_string()));
+                        error.set(Some(EditorError::Message("Please complete the required fields.".into())));
                         return;
                     }
                     saving.set(true);
@@ -277,26 +356,26 @@ fn ProjectEditor(
                         let bytes = if needs_file {
                             let Some(file) = selected_file else {
                                 saving.set(false);
-                                error.set(Some("Choose an input layout JSON file.".to_string()));
+                                error.set(Some(EditorError::Message("Choose an input layout JSON file.".into())));
                                 return;
                             };
                             if file.size() > 16 * 1024 * 1024 {
                                 saving.set(false);
-                                error.set(Some("The input layout must be no larger than 16 MiB.".to_string()));
+                                error.set(Some(EditorError::Message("The input layout must be no larger than 16 MiB.".into())));
                                 return;
                             }
                             match file.read_bytes().await {
                                 Ok(bytes) => {
                                     if let Err(problem) = serde_json::from_slice::<Layout>(&bytes) {
                                         saving.set(false);
-                                        error.set(Some(format!("This file is not a Layout: {problem}")));
+                                        error.set(Some(EditorError::Message(format!("This file is not a Layout: {problem}"))));
                                         return;
                                     }
                                     bytes.to_vec()
                                 },
                                 Err(problem) => {
                                     saving.set(false);
-                                    error.set(Some(format!("Cannot read the selected file: {problem}")));
+                                    error.set(Some(EditorError::Message(format!("Cannot read the selected file: {problem}"))));
                                     return;
                                 },
                             }
@@ -344,7 +423,7 @@ fn ProjectEditor(
                         saving.set(false);
                         match result {
                             Ok(selection) => onsaved.call(selection),
-                            Err(message) => error.set(Some(message)),
+                            Err(message) => error.set(Some(EditorError::from_request(message))),
                         }
                     });
                 },
@@ -390,8 +469,27 @@ fn ProjectEditor(
                 if created_solution().is_some() {
                     p { class: "muted", role: "status", "Solution created. If the upload fails, retry here or add its input later from the tree." }
                 }
-                if let Some(message) = error() {
-                    p { class: "form-error", role: "alert", "{message}" }
+                match error.read().as_ref() {
+                    Some(EditorError::Message(message)) => rsx! {
+                        p { class: "form-error", role: "alert", "{message}" }
+                    },
+                    Some(EditorError::Tetric(diagnostics)) => rsx! {
+                        div { class: "form-error", role: "alert",
+                            strong { "TetrIC could not process this layout" }
+                            ul { class: "upload-error-list", tabindex: 0, aria_label: "TetrIC errors",
+                                for diagnostic in diagnostics {
+                                    li {
+                                        if !diagnostic.path.is_empty() && diagnostic.path != "$" {
+                                            code { "{diagnostic.path}" }
+                                            ": "
+                                        }
+                                        "{diagnostic.message}"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    None => rsx! {},
                 }
                 div { class: "editor-actions",
                     button { r#type: "button", class: "tool-button", disabled: saving(),

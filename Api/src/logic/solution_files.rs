@@ -79,20 +79,24 @@ impl SolutionFiles {
     }
 
     fn process_with_binary(&self, id: Uuid, binary: &Path) -> Result<Layout, StatusMessage> {
-        let temporary = self
-            .directory(id)
-            .join(format!(".result-{}.tmp", Uuid::new_v4()));
+        let source = self.source(id);
+        let output = source.with_file_name("source_output.json");
+        let errors = source.with_file_name("source_errors.json");
+        // A failed run must never return a report left by an earlier upload.
+        for path in [&output, &errors] {
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(storage_error(error)),
+            }
+        }
         let result = (|| {
-            let mut child = Command::new(binary)
-                .arg(self.source(id))
-                .arg(&temporary)
-                .spawn()
-                .map_err(|error| {
-                    eprintln!("Cannot start TetrIC: {error}");
-                    StatusMessage::make_internal_server_error_message(
-                        "Input saved, but TetrIC could not start",
-                    )
-                })?;
+            let mut child = Command::new(binary).arg(&source).spawn().map_err(|error| {
+                eprintln!("Cannot start TetrIC: {error}");
+                StatusMessage::make_internal_server_error_message(
+                    "Input saved, but TetrIC could not start",
+                )
+            })?;
             let started = Instant::now();
             let status = loop {
                 match child.try_wait() {
@@ -119,24 +123,31 @@ impl SolutionFiles {
             };
             if !status.success() {
                 eprintln!("TetrIC exited with {status} for solution {id}");
-                return Err(StatusMessage::make_bad_request_message(
-                    "Input saved, but TetrIC could not process this layout",
-                ));
+                return Err(match fs::read_to_string(&errors) {
+                    Ok(report) => StatusMessage::make_bad_request_message(&report),
+                    Err(error) => {
+                        eprintln!("Cannot read TetrIC error report for solution {id}: {error}");
+                        StatusMessage::make_internal_server_error_message(
+                            "Input saved, but TetrIC failed without a readable error report",
+                        )
+                    }
+                });
             }
             // Validate the processor output before making it visible to the API and GUI.
-            let bytes = fs::read(&temporary).map_err(storage_error)?;
+            let bytes = fs::read(&output).map_err(storage_error)?;
             let layout = serde_json::from_slice::<Layout>(&bytes).map_err(|error| {
                 eprintln!("TetrIC produced invalid Layout for solution {id}: {error}");
                 StatusMessage::make_internal_server_error_message(
                     "TetrIC produced an invalid layout",
                 )
             })?;
-            fs::rename(&temporary, self.result(id)).map_err(storage_error)?;
+            fs::rename(&output, self.result(id)).map_err(storage_error)?;
             Ok(layout)
         })();
         if result.is_err() {
-            let _ = fs::remove_file(temporary);
+            let _ = fs::remove_file(output);
         }
+        let _ = fs::remove_file(errors);
         result
     }
 
@@ -248,7 +259,10 @@ mod tests {
         let mut rejected = input;
         rejected.cells.clear();
         files.save_source(id, &rejected).unwrap();
-        assert!(files.process_with_binary(id, &binary).is_err());
+        let error = files.process_with_binary(id, &binary).unwrap_err();
+        assert_eq!(error.status_code(), StatusCode::BAD_REQUEST);
+        let report: serde_json::Value = serde_json::from_str(&error.message).unwrap();
+        assert!(report["summary"]["errors"].as_u64().unwrap() > 0);
         assert!(!files.result(id).exists());
         assert_eq!(fs::read_dir(files.directory(id)).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();

@@ -34,4 +34,4 @@ dotenvy = "0.15.7"
 common = { git = "https://gittestapi.webschool.au/Org/2119e904-e425-11e9-bb63-3fb45e5af1ec/WS/ApiLibs/Common", branch = "dev" }
 entity_derive = {git = "https://gittestapi.webschool.au/Org/2119e904-e425-11e9-bb63-3fb45e5af1ec/WS/ApiLibs/Common", branch = "dev"}
 
-tetrislib = {path="lib"}
+tetrislib = { path = "lib", default-features = false }
