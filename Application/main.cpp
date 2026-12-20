@@ -17,6 +17,8 @@ constexpr const char *kDefaultErrorsPath = "errors.json";
 void printUsage(const char *program) {
   std::cerr << "Usage: " << program
             << " <input.json> [--output <path>] [--errors <path>]\n"
+            << "  tetris_params.cost_function: skyline_height (default), "
+               "skyline_area, hpwl, combined\n"
             << "  Defaults: ./" << kDefaultOutputPath << " and ./"
             << kDefaultErrorsPath << "\n";
 }

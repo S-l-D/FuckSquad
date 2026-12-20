@@ -545,12 +545,13 @@ ParamValues validateParams(const json &root, const DesignValues &design,
   }
 
   if (params.cost_function != "skyline_height" &&
-      params.cost_function != "hpwl") {
+      params.cost_function != "skyline_area" && params.cost_function != "hpwl" &&
+      params.cost_function != "combined") {
     checker.error("E_PARAM_UNKNOWN_COST_FUNCTION",
                   "tetris_params.cost_function",
                   "/tetris_params/cost_function",
                   "unknown cost_function", json(params.cost_function),
-                  json({"skyline_height", "hpwl"}));
+                   json({"skyline_height", "skyline_area", "hpwl", "combined"}));
   }
 
   if (params.site_width <= 0) {

@@ -420,8 +420,11 @@ void Parser::writeStream(std::ostream &output_stream, const DataBase &db) {
                    {"grid_size", db.design.grid_size},
                    {"left_boundary", db.design.left_boundary},
                    {"right_boundary", db.design.right_boundary},
-                   {"top_boundary", db.design.top_boundary},
-                   {"bottom_boundary", db.design.bottom_boundary}};
+                    {"top_boundary", db.design.top_boundary},
+                    {"bottom_boundary", db.design.bottom_boundary}};
+  out["tetris_params"] = {{"cost_function", db.params.cost_function},
+                          {"site_width", db.params.site_width},
+                          {"allow_multistory", db.params.allow_multistory}};
 
   json j_rows = json::array();
   for (const auto &r : db.rows) {
