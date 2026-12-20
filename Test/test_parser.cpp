@@ -8,13 +8,12 @@
 #include "DataBase.h"
 #include "Parser.h"
 
-#include <fstream>
 #include <gtest/gtest.h>
 #include <sstream>
 #include <string>
 
 #ifndef TEST_DATA_DIR
-#define TEST_DATA_DIR "Data"
+#define TEST_DATA_DIR "Test"
 #endif
 
 namespace tetris::testing {
@@ -22,14 +21,7 @@ namespace tetris::testing {
 // Позитивные тесты парсинга файлов
 
 TEST(ParserFileTest, ParsesExampleFileFromDisk) {
-  const std::string filepath = std::string(TEST_DATA_DIR) + "/example_1.json";
-
-  std::ifstream check_file(filepath);
-  if (!check_file.is_open()) {
-    GTEST_SKIP() << "Файл " << filepath
-                 << " не найден в папке Data. Пропускаем тест диска.";
-  }
-  check_file.close();
+  const std::string filepath = std::string(TEST_DATA_DIR) + "/test_02_tetris.json";
 
   DataBase db;
   ASSERT_NO_THROW(Parser::parseFile(filepath, db));

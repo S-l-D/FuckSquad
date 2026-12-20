@@ -5,6 +5,7 @@
 
 #include "DataBase.h"
 #include "Parser.h"
+#include "Verificator.hpp"
 #include "algoritm.hpp"
 
 #include <gtest/gtest.h>
@@ -18,7 +19,7 @@
 namespace tetris::testing {
 
 TEST(RegressionTest, ExampleFixtureIsPlacedAndRoundTrips) {
-  const std::string path = std::string(TEST_DATA_DIR) + "/example_1.json";
+  const std::string path = std::string(TEST_DATA_DIR) + "/test_02_tetris.json";
 
   DataBase db;
   ASSERT_NO_THROW(Parser::parseFile(path, db));
@@ -55,7 +56,7 @@ TEST(RegressionTest, ExampleFixtureIsPlacedAndRoundTrips) {
 }
 
 TEST(RegressionTest, PlacementIsDeterministic) {
-  const std::string path = std::string(TEST_DATA_DIR) + "/example_1.json";
+  const std::string path = std::string(TEST_DATA_DIR) + "/test_05_tetris.json";
 
   DataBase first;
   DataBase second;
@@ -68,6 +69,43 @@ TEST(RegressionTest, PlacementIsDeterministic) {
   for (size_t id = 0; id < first.cells.size(); ++id) {
     EXPECT_EQ(first.cells[id].x, second.cells[id].x);
     EXPECT_EQ(first.cells[id].y, second.cells[id].y);
+  }
+}
+
+TEST(RegressionTest, MultistoryFixtureDoesNotOverlapInAnyMode) {
+  const std::string path = std::string(TEST_DATA_DIR) + "/test_05_tetris.json";
+
+  for (const char *mode : {"skyline_height", "skyline_area", "hpwl", "combined"}) {
+    SCOPED_TRACE(mode);
+    DataBase db;
+    ASSERT_NO_THROW(Parser::parseFile(path, db));
+    db.params.cost_function = mode;
+    ASSERT_TRUE(plasment(db));
+
+    for (size_t i = 0; i < db.cells.size(); ++i) {
+      const auto &a = db.cells[i];
+      if (!a.isStdCell()) {
+        continue;
+      }
+      ASSERT_TRUE(a.isPlaced());
+      EXPECT_EQ(a.x % db.params.site_width, 0);
+      EXPECT_GE(a.y, db.design.bottom_boundary);
+      EXPECT_LE(a.y + a.height, db.design.top_boundary);
+      for (size_t j = i + 1; j < db.cells.size(); ++j) {
+        const auto &b = db.cells[j];
+        if (b.isStdCell()) {
+          EXPECT_TRUE(a.x + a.width <= b.x || b.x + b.width <= a.x ||
+                      a.y + a.height <= b.y || b.y + b.height <= a.y)
+              << db.id_to_name[i] << " overlaps " << db.id_to_name[j];
+        }
+      }
+    }
+
+    std::ostringstream output;
+    ASSERT_NO_THROW(Parser::writeStream(output, db));
+    const auto document = nlohmann::json::parse(output.str());
+    EXPECT_EQ(document.at("tetris_params").at("cost_function"), mode);
+    EXPECT_TRUE(Verificator::validate(document, path).ok());
   }
 }
 

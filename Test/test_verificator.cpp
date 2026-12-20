@@ -46,7 +46,7 @@ std::string minimalValidJson() {
 
 TEST(VerificatorTest, ValidFixtureHasNoErrors) {
   const ValidationReport report =
-      Verificator::validateFile(fixturePath("example_1.json"));
+      Verificator::validateFile(fixturePath("test_02_tetris.json"));
 
   EXPECT_TRUE(report.ok());
   EXPECT_EQ(report.errorCount(), 0u);
@@ -136,6 +136,18 @@ TEST(VerificatorTest, OverlappingBlockagesAreErrors) {
   const ValidationReport report = Verificator::validate(json, "inline");
   EXPECT_FALSE(report.ok());
   EXPECT_TRUE(report.hasCode("E_BLOCKAGE_OVERLAP"));
+}
+
+TEST(VerificatorTest, AcceptsAllPlacementCosts) {
+  auto json = nlohmann::json::parse(minimalValidJson());
+  for (const char *mode : {"skyline_height", "skyline_area", "hpwl", "combined"}) {
+    SCOPED_TRACE(mode);
+    json["tetris_params"] = {{"cost_function", mode}};
+    EXPECT_TRUE(Verificator::validate(json, "inline").ok());
+  }
+  json["tetris_params"] = {{"cost_function", "unknown"}};
+  EXPECT_TRUE(Verificator::validate(json, "inline").hasCode(
+      "E_PARAM_UNKNOWN_COST_FUNCTION"));
 }
 
 TEST(VerificatorTest, TallCellRequiresMultistory) {
