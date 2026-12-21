@@ -104,7 +104,7 @@ pub struct TetrisParams {
     pub ordering_strategy: Option<String>,
     pub cost_function: String,
     pub site_width: f64,
-    pub rotation_allowed: bool,
+    pub rotation_allowed: Option<bool>,
     pub allow_multistory: bool,
     pub gap_penalty: f64,
     pub boundary_penalty: f64,
