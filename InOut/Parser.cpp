@@ -29,6 +29,22 @@ int16_t toInt16Checked(int32_t val, const std::string &field_name) {
   return static_cast<int16_t>(val);
 }
 
+const char *orderingStrategyName(ordering_strategy strategy) {
+  switch (strategy) {
+  case ordering_strategy::connectivity:
+    return "connectivity";
+  case ordering_strategy::priority:
+    return "priority";
+  case ordering_strategy::width_desc:
+    return "width_desc";
+  case ordering_strategy::width_asc:
+    return "width_asc";
+  case ordering_strategy::random:
+    return "random";
+  }
+  throw std::logic_error("Unknown ordering strategy");
+}
+
 } // namespace
 
 nlohmann::json Parser::readStream(std::istream &input_stream) {
@@ -422,9 +438,15 @@ void Parser::writeStream(std::ostream &output_stream, const DataBase &db) {
                    {"right_boundary", db.design.right_boundary},
                     {"top_boundary", db.design.top_boundary},
                     {"bottom_boundary", db.design.bottom_boundary}};
-  out["tetris_params"] = {{"cost_function", db.params.cost_function},
-                          {"site_width", db.params.site_width},
-                          {"allow_multistory", db.params.allow_multistory}};
+  const auto &params = db.params;
+  out["tetris_params"] = {{"ordering_strategy", orderingStrategyName(params.strategy)},
+                          {"cost_function", params.cost_function},
+                          {"site_width", params.site_width},
+                          {"rotation_allowed", params.rotation_allowed},
+                          {"allow_multistory", params.allow_multistory},
+                          {"gap_penalty", params.gap_penalty},
+                          {"boundary_penalty", params.boundary_penalty},
+                          {"seed", params.seed}};
 
   json j_rows = json::array();
   for (const auto &r : db.rows) {
