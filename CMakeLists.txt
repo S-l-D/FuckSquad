@@ -48,6 +48,20 @@ add_subdirectory(Algorithm)
 #add_subdirectory(GUI)
 add_subdirectory(Application)
 
+# Публикуем бинарник для Docker и при сборке без перелинковки.
+string(TOUPPER "${CMAKE_BUILD_TYPE}" TETRIC_BUILD_TYPE)
+if(TETRIC_BUILD_TYPE STREQUAL "RELEASE")
+    set(TETRIC_RELEASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Release")
+    add_custom_target(publish_release ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TETRIC_RELEASE_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:Application>" "${TETRIC_RELEASE_DIR}/$<TARGET_FILE_NAME:Application>"
+        DEPENDS Application
+        COMMENT "[TetrIC] Обновление бинарника в Release/ для Docker..."
+        VERBATIM
+    )
+endif()
+
 if(WITH_TEST AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Test/CMakeLists.txt")
     add_subdirectory(Test)
 endif()
