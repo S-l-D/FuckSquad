@@ -1,6 +1,7 @@
 #include "algoritm.hpp"
 
 #include <algorithm>
+#include <future>
 #include <iterator>
 #include <limits>
 #include <optional>
@@ -92,13 +93,15 @@ int64_t alignUp(int64_t x, int64_t site) {
 // Передаёт диапазоны допустимых X на сетке в порядке (Y, X).
 // false от посетителя останавливает обход после найденного кандидата.
 template <typename Visitor>
-void visitWindows(const DataBase &db, const Cell &cell, Visitor visit) {
+void visitWindows(const DataBase &db, const Cell &cell, size_t begin,
+                  size_t end, Visitor visit) {
   const auto width = cell.effectiveWidth();
   const int64_t site = std::max<int32_t>(1, db.params.site_width);
   if (width <= 0 || cell.effectiveHeight() <= 0) {
     return;
   }
-  for (size_t first = 0; first < db.rows.size(); ++first) {
+  // Границы блока ограничивают только стартовые ряды, не высоту окна.
+  for (size_t first = begin; first < end; ++first) {
     const auto window = findWindow(db, cell, first);
     if (!window) {
       continue;
@@ -120,7 +123,7 @@ void visitWindows(const DataBase &db, const Cell &cell, Visitor visit) {
 
 std::optional<Candidate> findBottomLeft(const DataBase &db, const Cell &cell) {
   std::optional<Candidate> result;
-  visitWindows(db, cell, [&](Candidate pos, int32_t) {
+  visitWindows(db, cell, 0, db.rows.size(), [&](Candidate pos, int32_t) {
     result = pos;
     return false;
   });
@@ -210,13 +213,58 @@ private:
 
 using Score = std::tuple<int64_t, int32_t, int32_t>;
 
-void consider(Candidate pos, int64_t cost, std::optional<Candidate> &best,
-              Score &best_score) {
+struct ScoredCandidate {
+  Candidate position;
+  Score score;
+};
+
+void consider(Candidate pos, int64_t cost,
+              std::optional<ScoredCandidate> &best) {
   const Score score{cost, pos.y, pos.x};
-  if (!best || score < best_score) {
-    best = pos;
-    best_score = score;
+  if (!best || score < best->score) {
+    best = ScoredCandidate{pos, score};
   }
+}
+
+template <typename Search>
+std::optional<Candidate> searchTwoHalves(size_t row_count,
+                                        const Search &search) {
+  std::optional<ScoredCandidate> best;
+  if (row_count < 2) {
+    best = search(0, row_count);
+  } else {
+    const auto middle = row_count / 2;
+    auto upper = std::async(std::launch::async, [&search, middle, row_count] {
+      return search(middle, row_count);
+    });
+    best = search(0, middle);
+    const auto upper_best = upper.get();
+    if (upper_best && (!best || upper_best->score < best->score)) {
+      best = upper_best;
+    }
+  }
+  // Размещение меняется только после завершения обоих поисков.
+  return best ? std::optional<Candidate>{best->position} : std::nullopt;
+}
+
+std::optional<ScoredCandidate> findHpwlInRows(
+    const DataBase &db, const Cell &cell, const HpwlCost &hpwl, int32_t target,
+    size_t begin, size_t end) {
+  const int64_t site = std::max<int32_t>(1, db.params.site_width);
+  std::optional<ScoredCandidate> best;
+  visitWindows(db, cell, begin, end, [&](Candidate pos, int32_t right) {
+    const auto x = std::clamp(target, pos.x, right);
+    const auto left = pos.x;
+    pos.x = static_cast<int32_t>(std::max<int64_t>(left, alignDown(x, site)));
+    consider(pos, hpwl.score(pos.x, pos.y, true), best);
+    const auto upper = std::min<int64_t>(right, alignUp(x, site));
+    if (upper != pos.x) {
+      pos.x = static_cast<int32_t>(upper);
+      consider(pos, hpwl.score(pos.x, pos.y, true), best);
+    }
+    return true;
+  });
+  return best;
 }
 
 std::optional<Candidate> findHpwl(const DataBase &db, const Cell &cell,
@@ -224,23 +272,10 @@ std::optional<Candidate> findHpwl(const DataBase &db, const Cell &cell,
   if (hpwl.empty()) {
     return findBottomLeft(db, cell);
   }
-  const int64_t site = std::max<int32_t>(1, db.params.site_width);
   const auto target = hpwl.bestX();
-  std::optional<Candidate> best;
-  Score best_score{};
-  visitWindows(db, cell, [&](Candidate pos, int32_t right) {
-    const auto x = std::clamp(target, pos.x, right);
-    const auto left = pos.x;
-    pos.x = static_cast<int32_t>(std::max<int64_t>(left, alignDown(x, site)));
-    consider(pos, hpwl.score(pos.x, pos.y, true), best, best_score);
-    const auto upper = std::min<int64_t>(right, alignUp(x, site));
-    if (upper != pos.x) {
-      pos.x = static_cast<int32_t>(upper);
-      consider(pos, hpwl.score(pos.x, pos.y, true), best, best_score);
-    }
-    return true;
+  return searchTwoHalves(db.rows.size(), [&](size_t begin, size_t end) {
+    return findHpwlInRows(db, cell, hpwl, target, begin, end);
   });
-  return best;
 }
 
 struct SkylineSegment {
@@ -281,16 +316,16 @@ void raiseSkyline(Skyline &skyline, const Cell &cell) {
   skyline = std::move(updated);
 }
 
-std::optional<Candidate> findMinSkylineArea(const DataBase &db, const Cell &cell,
-                                           const Skyline &skyline) {
+std::optional<ScoredCandidate> findMinSkylineAreaInRows(
+    const DataBase &db, const Cell &cell, const Skyline &skyline, size_t begin,
+    size_t end) {
   const int64_t width = cell.effectiveWidth();
   const int64_t site = std::max<int32_t>(1, db.params.site_width);
-  std::optional<Candidate> best;
-  Score best_score{};
+  std::optional<ScoredCandidate> best;
   std::vector<int64_t> prefix(skyline.size() + 1, 0);
   size_t last_row = db.rows.size();
 
-  visitWindows(db, cell, [&](Candidate pos, int32_t right) {
+  visitWindows(db, cell, begin, end, [&](Candidate pos, int32_t right) {
     const int64_t top = int64_t{pos.y} + cell.effectiveHeight();
     const auto delta = [&](const SkylineSegment &segment) {
       return std::max<int64_t>(0, top - segment.top);
@@ -320,7 +355,7 @@ std::optional<Candidate> findMinSkylineArea(const DataBase &db, const Cell &cell
     const auto evaluate = [&](int64_t x) {
       if (x >= left && x <= right) {
         pos.x = static_cast<int32_t>(x);
-        consider(pos, areaUpTo(x + width) - areaUpTo(x), best, best_score);
+        consider(pos, areaUpTo(x + width) - areaUpTo(x), best);
       }
     };
     evaluate(left);
@@ -339,6 +374,13 @@ std::optional<Candidate> findMinSkylineArea(const DataBase &db, const Cell &cell
     return true;
   });
   return best;
+}
+
+std::optional<Candidate> findMinSkylineArea(const DataBase &db, const Cell &cell,
+                                           const Skyline &skyline) {
+  return searchTwoHalves(db.rows.size(), [&](size_t begin, size_t end) {
+    return findMinSkylineAreaInRows(db, cell, skyline, begin, end);
+  });
 }
 
 std::optional<Candidate> findCombined(const DataBase &db, const Cell &cell,

@@ -94,7 +94,7 @@ TEST(AlgorithmTest, PlacesCellAfterBlockage) {
 }
 
 TEST(AlgorithmTest, MultistoryUsesCommonIntervalsAndReservesBothRows) {
-  std::istringstream input(R"({
+  const std::string json = R"({
     "design": {"chip_width": 40, "chip_height": 120, "row_height": 40,
                "grid_size": 5},
     "rows": [
@@ -105,18 +105,26 @@ TEST(AlgorithmTest, MultistoryUsesCommonIntervalsAndReservesBothRows) {
       {"id": "Tall", "width": 25, "height": 80, "priority": 3},
       {"id": "Short", "width": 25, "height": 40, "priority": 2}
     ],
+    "pad_locations": [{"id": "Pad", "x": 15, "y": 0}],
+    "nets": [{"net_id": "N1", "cells": ["Tall", "Pad"]}],
     "tetris_params": {"allow_multistory": true, "ordering_strategy": "priority"}
-  })");
-  DataBase db;
-  ASSERT_NO_THROW(Parser::parseStream(input, db));
-  ASSERT_TRUE(plasment(db));
+  })";
 
-  const auto &tall = db.cells.at(db.findCellId("Tall"));
-  const auto &short_cell = db.cells.at(db.findCellId("Short"));
-  EXPECT_EQ(tall.x, 15);
-  EXPECT_EQ(tall.y, 0);
-  EXPECT_EQ(short_cell.x, 0);
-  EXPECT_EQ(short_cell.y, 80);
+  for (const char *mode : {"skyline_height", "skyline_area", "hpwl", "combined"}) {
+    SCOPED_TRACE(mode);
+    std::istringstream input(json);
+    DataBase db;
+    ASSERT_NO_THROW(Parser::parseStream(input, db));
+    db.params.cost_function = mode;
+    ASSERT_TRUE(plasment(db));
+
+    // Tall starts in the lower search block and extends into the upper one.
+    const auto &tall = db.cells.at(db.findCellId("Tall"));
+    const auto &short_cell = db.cells.at(db.findCellId("Short"));
+    EXPECT_EQ(tall.x, 15);
+    EXPECT_EQ(tall.y, 0);
+    EXPECT_EQ(short_cell.y, 80);
+  }
 }
 
 TEST(AlgorithmTest, MultistoryCannotCrossAGapOrUnavailableRow) {
