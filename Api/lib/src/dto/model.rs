@@ -108,5 +108,5 @@ pub struct TetrisParams {
     pub allow_multistory: bool,
     pub gap_penalty: Option<f64>,
     pub boundary_penalty: Option<f64>,
-    pub seed: u64,
+    pub seed: Option<u64>,
 }
