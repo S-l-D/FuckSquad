@@ -101,7 +101,7 @@ pub struct PadLocation {
 /// Placement options passed to TetrIC.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TetrisParams {
-    pub ordering_strategy: String,
+    pub ordering_strategy: Option<String>,
     pub cost_function: String,
     pub site_width: f64,
     pub rotation_allowed: bool,
