@@ -106,7 +106,7 @@ pub struct TetrisParams {
     pub site_width: f64,
     pub rotation_allowed: Option<bool>,
     pub allow_multistory: bool,
-    pub gap_penalty: f64,
+    pub gap_penalty: Option<f64>,
     pub boundary_penalty: f64,
     pub seed: u64,
 }
